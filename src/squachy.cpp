@@ -1,6 +1,7 @@
 // SquachWatch-CYD — Squachy implementation
 #include "squachy.h"
 #include "base_clothes.h"
+#include "shades_cycle.h"
 #include "sound.h"
 #include "theme.h"
 #include "signatures.h"
@@ -1141,10 +1142,11 @@ static const char* const NICKNAMES[] = {
 };
 static const uint8_t NICKNAMES_N = sizeof(NICKNAMES) / sizeof(NICKNAMES[0]);
 
-// Shades lens tint options — unlockedShadeCount() below gates how many
-// of these cycleShadesColor() can actually reach, based on pet count.
-static const char* const SHADE_NAMES[] = { "CYAN", "PINK", "GREEN", "PURPLE" };
-static const uint8_t SHADE_NAMES_N = sizeof(SHADE_NAMES) / sizeof(SHADE_NAMES[0]);
+// Shades lens tints -- SHADES COLOR now walks "No glasses" first, then
+// these, unlockedShadeCount() gating how many the cycle can reach
+// from the pet count. The names and the walk live in shades_cycle.h:
+// the bare face is s_glassesOn=false, never a tint index, so saved
+// shadeIdx values (and the wire) keep their meaning.
 
 static uint8_t unlockedShadeCount() {
     if (s_petCount >= 50) return 4;
@@ -2600,15 +2602,18 @@ void cycleNickname() {
 
 const char* shadesColorName() {
     ensurePrefsLoaded();
-    return SHADE_NAMES[s_shadeIdx % SHADE_NAMES_N];
+    // The row names the bare face, not the tint underneath it: with
+    // the glasses off, SHADES COLOR reads "NO GLASSES" (the spec's
+    // "no glasses" default) while the saved tint rides along.
+    return ShadesCycle::name(ShadesCycle::State{ s_glassesOn, s_shadeIdx });
 }
 
 const char* shirtColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shirtIdx); }
 const char* shortsColorName() { ensurePrefsLoaded(); return BaseClothes::colorName(s_shortsIdx); }
 const char* shoesColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shoeIdx); }
-uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::color(s_shirtIdx); }
-uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::color(s_shortsIdx); }
-uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::color(s_shoeIdx); }
+uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::shirtColorFor(s_shirtIdx); }
+uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::shortsColorFor(s_shortsIdx); }
+uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::shoesColorFor(s_shoeIdx); }
 void cycleShirtColor()  { ensurePrefsLoaded(); s_shirtIdx  = (uint8_t)((s_shirtIdx  + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shirtIdx",  s_shirtIdx); }
 void cycleShortsColor() { ensurePrefsLoaded(); s_shortsIdx = (uint8_t)((s_shortsIdx + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shortsIdx", s_shortsIdx); }
 void cycleShoesColor()  { ensurePrefsLoaded(); s_shoeIdx   = (uint8_t)((s_shoeIdx   + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shoeIdx",   s_shoeIdx); }
@@ -2628,9 +2633,21 @@ void setLashes(bool on) { ensurePrefsLoaded(); s_lashesOn = on; s_petPrefs.putBo
 
 void cycleShadesColor() {
     ensurePrefsLoaded();
-    uint8_t unlocked = unlockedShadeCount();
-    s_shadeIdx = (s_shadeIdx + 1) % unlocked;
-    s_petPrefs.putUChar("shadeIdx", s_shadeIdx);
+    // "No glasses" leads the walk (shades_cycle.h): off -> first
+    // unlocked tint, last unlocked tint -> off. Stepping to off saves
+    // only the glasses switch -- shadeIdx is preserved untouched, so
+    // a saved tint survives a round trip through the bare face and
+    // every saved index keeps its wire meaning.
+    const ShadesCycle::State next = ShadesCycle::step(
+        ShadesCycle::State{ s_glassesOn, s_shadeIdx }, unlockedShadeCount());
+    if (next.on != s_glassesOn) {
+        s_glassesOn = next.on;
+        s_petPrefs.putBool("glasses", s_glassesOn);
+    }
+    if (next.idx != s_shadeIdx) {
+        s_shadeIdx = next.idx;
+        s_petPrefs.putUChar("shadeIdx", s_shadeIdx);
+    }
 }
 
 const char* outfitName() {
@@ -6994,7 +7011,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             // bow's or howl's head offset both move the head, and an outline
             // left at the base position showed as a black cap above a bowed
             // head.
-            t.fillRoundRect(cx2 - S(16), hy + s_headDrop + actHead - S(1), S(32), S(26), S(8), keyCol);
+            t.fillRoundRect(cx2 - S(14), hy + s_headDrop + actHead - S(1), S(28), S(26), S(4), keyCol);
         if (robeEnd < hy + S(22) + S(20))
             t.fillRoundRect(cx2 - S(torsoHalf() + 1), hy + S(22), S(2 * torsoHalf() + 2), S(20), S(6), keyCol);
     }
@@ -7188,6 +7205,42 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillRoundRect(cx2 - S(th), hy + S(23), S(2 * th), S(12), S(3), teeC);
         t.fillRect(cx2 - S(th), hy + S(23), S(2 * th), S(1) + 1, teeDk);
         t.fillRect(cx2 - S(th), hy + S(34), S(2 * th), S(1) + 1, teeDk);
+        // The Matrix logo (user's base look, 2026-12-11): POTS spelled
+        // diagonally across the chest in bright green block letters --
+        // ONLY while the shirt sits on its default index. Cycling the
+        // shirt to any palette colour drops the wordmark with it, so a
+        // player who picked his own tee colour keeps a clean tee.
+        // Hand-built 3x5 glyphs (one fillRect per set cell) instead of a
+        // font call: the word is four letters, and a font would need a
+        // size decision per screen before it read at all.
+        {
+            const uint8_t di = s_clothShirt >= 0 ? (uint8_t)s_clothShirt : s_shirtIdx;
+            if (di == BaseClothes::DEFAULT_SHIRT) {
+                static const uint8_t GLYPH[4][5] = {
+                    { 6, 5, 5, 6, 4 },   // P: bowl closes on row 3
+                    { 7, 5, 5, 5, 7 },   // O: full frame, hollow middle
+                    { 7, 2, 2, 2, 2 },   // T
+                    { 7, 4, 7, 1, 7 },   // S: bars top and bottom, hollow middle
+                };
+                // One cell = one body unit, but never so small that the word
+                // stops being letters, and never wider than the chest it is
+                // printed on (a 2.2x board gives 2px cells; the 240 square
+                // gives 1px, where the counters go -- documented limit).
+                int cw = S(1) > 0 ? S(1) : 1;
+                const int chestW = S(2 * th) - S(4);
+                while (cw > 1 && 4 * (3 * cw + cw) > chestW) cw--;
+                const int adv = 4 * cw;                     // 3 cells + gap
+                const int x0 = cx2 - (3 * adv + cw) / 2;
+                const int y0 = hy + S(23) + (S(11) - 8 * cw) / 2;
+                const uint16_t logoC = BaseClothes::LOGO_COLOR;
+                for (int li = 0; li < 4; li++)
+                    for (int r = 0; r < 5; r++)
+                        for (int c = 0; c < 3; c++)
+                            if ((GLYPH[li][r] >> (2 - c)) & 1)
+                                t.fillRect(x0 + li * adv + c * cw,
+                                           y0 + li * cw + r * cw, cw, cw, logoC);
+            }
+        }
         // Shorts: the hips and the top of each leg, cut short so his own fur
         // shows between them and the feet.
         t.fillRoundRect(cx2 - S(th), hy + S(35), S(2 * th), S(12), S(3), shrtC);
@@ -7204,6 +7257,11 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             t.fillRoundRect(fx, fy, S(12), S(6), 2, shoeC);
             t.fillRect(fx, fy + S(6) - S(2), S(12), S(2), shoeDk);          // sole
             t.drawFastHLine(fx + S(1), fy + S(1), S(4), shoeDk);            // lace mark
+            // Three stripes down the flank (user's base look): the classic
+            // sneaker read, in the sole's dark tone so they hold on both
+            // the yellow default and any palette colour the shoe cycles to.
+            for (int si = 0; si < 3; si++)
+                t.fillRect(fx + S(2) + si * S(3), fy + S(2), S(1) > 0 ? S(1) : 1, S(3), shoeDk);
         }
     }
     // No highlight down the sides. There used to be a light strip down each
@@ -7719,10 +7777,14 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
     }
 
-    // Head — broader jaw than before, brow ridge over the eyes.
-    t.fillRoundRect(cx2 - S(15), hh, S(30), S(24), S(7), furLight);
-    t.fillRoundRect(cx2 - S(12), hh + S(2), S(24), S(19), S(5), furMain);
-    t.fillRoundRect(cx2 - S(9),  hh + S(7), S(18), S(11), S(4),
+    // Head — the user's rectangular cut (2026-12-11): narrower (26u globe,
+    // 28u keyline) and flatter than the old 30u/32u round slab, radius 4
+    // instead of 7, so he reads as a blocky head over the 22u torso rather
+    // than a ball. The face layers shrink with it; eyes/glasses/hair/ears
+    // below re-anchor to the same 13u half-width.
+    t.fillRoundRect(cx2 - S(13), hh, S(26), S(24), S(4), furLight);
+    t.fillRoundRect(cx2 - S(11), hh + S(2), S(22), S(19), S(4), furMain);
+    t.fillRoundRect(cx2 - S(8),  hh + S(7), S(16), S(11), S(3),
                     outfitNow == OutfitId::SHAMBLER ? SH_SKIN : SKIN_TAN);
 
     // A cowlick, plus a couple of smaller shaggy fringe tufts either side.
@@ -7774,29 +7836,32 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         keyT(cx2 - S(2), hh + S(2), cx2 + S(6), tallApex, cx2 + S(6), hh + S(2));
         t.fillTriangle(cx2 - S(2), hh + S(2), cx2 + S(6), tallApex, cx2 + S(6), hh + S(2), furLight);
     }
-        keyT(cx2 - S(13), hh + S(3), cx2 - S(9), hh - S(4), cx2 - S(5), hh + S(3));
-        t.fillTriangle(cx2 - S(13), hh + S(3), cx2 - S(9), hh - S(4), cx2 - S(5), hh + S(3), furLight);
-        keyT(cx2 + S(5),  hh + S(3), cx2 + S(9), hh - S(4), cx2 + S(13),hh + S(3));
-        t.fillTriangle(cx2 + S(5),  hh + S(3), cx2 + S(9), hh - S(4), cx2 + S(13),hh + S(3), furLight);
+        keyT(cx2 - S(11), hh + S(3), cx2 - S(8), hh - S(4), cx2 - S(4), hh + S(3));
+        t.fillTriangle(cx2 - S(11), hh + S(3), cx2 - S(8), hh - S(4), cx2 - S(4), hh + S(3), furLight);
+        keyT(cx2 + S(4),  hh + S(3), cx2 + S(8), hh - S(4), cx2 + S(11),hh + S(3));
+        t.fillTriangle(cx2 + S(4),  hh + S(3), cx2 + S(8), hh - S(4), cx2 + S(11),hh + S(3), furLight);
     }
 
-    // Ears — small and tucked close, like a real Sasquach rather than
-    // a cartoon animal's.
-    t.fillCircle(cx2 - S(15), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 + S(15), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 - S(15), hh + S(13), S(1), SKIN_DARK);
-    t.fillCircle(cx2 + S(15), hh + S(13), S(1), SKIN_DARK);
+    // Ears — small and tucked close, on the narrower head's edge (13u
+    // half-width now, so the ear centres sit at ±13u rather than floating
+    // 2u clear of the old 15u globe).
+    t.fillCircle(cx2 - S(13), hh + S(13), S(3), furMain);
+    t.fillCircle(cx2 + S(13), hh + S(13), S(3), furMain);
+    t.fillCircle(cx2 - S(13), hh + S(13), S(1), SKIN_DARK);
+    t.fillCircle(cx2 + S(13), hh + S(13), S(1), SKIN_DARK);
 
-    // Blush. Not on SHAMBLER: nothing about him is rosy.
+    // Blush. Not on SHAMBLER: nothing about him is rosy. (Anchored to the
+    // narrower face: ±7u now, inside the 22u mid layer.)
     if (outfitNow != OutfitId::SHAMBLER) {
-        t.fillCircle(cx2 - S(8), hh + S(15), S(2), VAPOR_PINK);
-        t.fillCircle(cx2 + S(8), hh + S(15), S(2), VAPOR_PINK);
+        t.fillCircle(cx2 - S(7), hh + S(15), S(2), VAPOR_PINK);
+        t.fillCircle(cx2 + S(7), hh + S(15), S(2), VAPOR_PINK);
     }
 
     // Where the shades are, for the scouter's tap. Our own Squachy only.
+    // (The tap box follows the narrower frames drawn below: 22u wide.)
     if (s_outfitOverride < 0) {
-        s_shadeX = (int16_t)(cx2 - S(12)); s_shadeY = (int16_t)(hh + S(5));
-        s_shadeW = (int16_t)S(24);          s_shadeH = (int16_t)S(10);
+        s_shadeX = (int16_t)(cx2 - S(11)); s_shadeY = (int16_t)(hh + S(5));
+        s_shadeW = (int16_t)S(22);          s_shadeH = (int16_t)S(10);
     }
 
     // Eyes / sunglasses + mouth
@@ -7966,20 +8031,23 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                 }
             }
         } else {
-        t.fillRoundRect(cx2 - S(12), hh + S(6) + sd, S(10), S(7), 2, BLACK);
-        t.fillRoundRect(cx2 + S(2),  hh + S(6) + sd, S(10), S(7), 2, BLACK);
+        // The frames, re-measured for the narrower head: 9u per lens with
+        // a 2u gap, so the pair spans 22u inside the 26u face instead of
+        // the old 24u/30u fit that would now hang past the keyline.
+        t.fillRoundRect(cx2 - S(11), hh + S(6) + sd, S(9), S(7), 2, BLACK);
+        t.fillRoundRect(cx2 + S(2),  hh + S(6) + sd, S(9), S(7), 2, BLACK);
         // The bridge runs from the left frame's edge to the right frame's,
         // measured off the frames as drawn. It used to be placed from its own
         // scaled offsets, and S(12) - S(10) is 3 at some sizes where S(2) is
         // 2, which left one column of fur showing between it and the left
         // lens -- visible on the main screen, never in the emulator's 1x.
         {
-            const int bx0 = cx2 - S(12) + S(10) - 1;       // the left frame's last column
+            const int bx0 = cx2 - S(11) + S(9) - 1;        // the left frame's last column
             const int bx1 = cx2 + S(2);                    // the right frame's first
             t.fillRect(bx0, hh + S(8) + sd, bx1 - bx0 + 1, S(2), BLACK);
         }
-        t.fillRoundRect(cx2 - S(11), hh + S(7) + sd, S(8), S(5), 1, lensL);
-        t.fillRoundRect(cx2 + S(3),  hh + S(7) + sd, S(8), S(5), 1, lensR);
+        t.fillRoundRect(cx2 - S(10), hh + S(7) + sd, S(7), S(5), 1, lensL);
+        t.fillRoundRect(cx2 + S(3),  hh + S(7) + sd, S(7), S(5), 1, lensR);
         // SHAMBLER's right lens is cracked. Here rather than in shFront() so
         // it only exists while the shades do: a startled or yawning face
         // has no lens to crack, and drawn later it landed on his bare eye.
@@ -7995,7 +8063,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // the shades read as reflective glass instead of a flat fill.
         float sweep = (float)(now % 2400) / 2400.0f;
         int gx = (int)(sweep * 6.0f);
-        if (lensL != BLACK) t.drawFastVLine(cx2 - S(11) + S(1 + gx), hh + S(7) + sd, S(4), WHITE);
+        if (lensL != BLACK) t.drawFastVLine(cx2 - S(10) + S(1 + gx), hh + S(7) + sd, S(4), WHITE);
         if (lensR != BLACK) t.drawFastVLine(cx2 + S(3)  + S(1 + gx), hh + S(7) + sd, S(4), WHITE);
         }   // end of his own shades (TH3 0N3 swaps them)
 

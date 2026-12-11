@@ -29,6 +29,28 @@ int main() {
     assert(!BaseClothes::DEFAULT_GLASSES);
     assert(BaseClothes::DEFAULT_LASHES);
 
+    // The user's base look (2026-12-11): the default INDICES still save
+    // BLUE/INDIGO/WHITE -- renumbering them would recolour every board --
+    // but while a garment sits on its default index it PAINTS the base
+    // look's own colour: a dark tee, blue shorts, yellow sneakers, and
+    // the Matrix-green POTS logo. Cycling off the default index hands
+    // the palette entry back, so a saved explicit choice is untouched.
+    assert(BaseClothes::DEFAULT_SHIRT_COLOR == 0x2104);   // dark grey
+    assert(BaseClothes::DEFAULT_SHORTS_COLOR == 0x1A7B);  // blue
+    assert(BaseClothes::DEFAULT_SHOES_COLOR == 0xFEE0);   // yellow
+    assert(BaseClothes::LOGO_COLOR == 0x07E0);            // Matrix green
+    assert(std::strcmp(BaseClothes::DEFAULT_LOGO, "POTS") == 0);
+    assert(BaseClothes::shirtColorFor(1) == 0x2104);
+    assert(BaseClothes::shirtColorFor(2) == BaseClothes::color(2));
+    assert(BaseClothes::shortsColorFor(0) == 0x1A7B);
+    assert(BaseClothes::shortsColorFor(4) == BaseClothes::color(4));
+    assert(BaseClothes::shoesColorFor(7) == 0xFEE0);
+    assert(BaseClothes::shoesColorFor(0) == BaseClothes::color(0));
+    // The palette itself is frozen (NVS + wire): the base-look colours
+    // live beside it, never inside it.
+    assert(BaseClothes::color(1) == 0x19D1);
+    assert(BaseClothes::color(7) == 0xFFFF);
+
     // Only NONE/TINFOIL/WOLFPELT/CHROMEWING wear the base clothes; every
     // other costume (indices 20/21 included) dresses or recolours the body.
     assert(BaseClothes::wearsBaseClothes(0));    // NONE
