@@ -5425,8 +5425,9 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // cannot afford to be half-covered.
     Theme::drawBackgroundOverlay(t, now);
 
-    // Title bar at the top
-    if (DrawBand::has(0, titleBottom) && !s_fob) Theme::drawTitleBar(t, ">> SQUACHWATCH <<  SCANNING");
+    // Title bar at the top. drawTitleBar ignores its title today (icons
+    // only); the string is still kept brand-true for when it draws again.
+    if (DrawBand::has(0, titleBottom) && !s_fob) Theme::drawTitleBar(t, Theme::tr(">> SQUACHWATCH <<  SCANNING", ">> ПОТС <<  ПОИСК"));
 
     // The watch/hunt indicator, in the title bar's empty middle. AFTER the bar
     // itself, which repaints that whole band -- see drawWatchPill()'s comment
@@ -5684,7 +5685,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
             if (miniTiles) snprintf(tileTxt[i], sizeof(tileTxt[i]), "%u", counterCount(eng, counterTypes[i]));
             else           snprintf(tileTxt[i], sizeof(tileTxt[i]), "%s %u", counterLabel(counterTypes[i]),
                                     counterCount(eng, counterTypes[i]));
-            tileW[i] = (uint16_t)(((int)strlen(tileTxt[i]) * XP_ADV + 10 + XP_ICON_W) * tileK);
+            tileW[i] = (uint16_t)(((int)RuText::count(tileTxt[i]) * XP_ADV + 10 + XP_ICON_W) * tileK);
         }
         int tileGap = 4 * tileK, tilePad = 5 * tileK;
         uint8_t rowsUsed = 0;
@@ -5730,7 +5731,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
             while (keep > 1) {
                 char more[8];
                 snprintf(more, sizeof more, "+%u", (unsigned)(counterN - keep + 1));
-                const int moreW = (int)strlen(more) * XP_ADV + 10 + XP_ICON_W - 6;
+                const int moreW = (int)RuText::count(more) * XP_ADV + 10 + XP_ICON_W - 6;
                 int rw = moreW;
                 for (uint8_t k = 0; k + 1 < keep; k++) rw += tileW[k] + tileGap;
                 if (rw <= rowRoom(0)) {
