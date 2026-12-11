@@ -1,0 +1,5 @@
+b glasses 0
+b petUnlk 1
+u petSel 0
+u shadeIdx 0
+i pets 50
