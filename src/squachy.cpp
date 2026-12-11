@@ -7806,6 +7806,29 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
     }
 
+    // Ears — small rounded bumps sitting OUTSIDE the narrow (26u) head,
+    // drawn behind it so the head covers their roots (the same trick as
+    // TANOOKI's pointed ears above). The old ear was anchored at ±11u
+    // with a 4u width, so it ended flush inside the 28u keyline and
+    // vanished into the silhouette; centred on the head's edge (±13u)
+    // the outer half reads at native size. The keyline copy goes down
+    // with the ear, under the head, so outline and fill meet in one
+    // silhouette with no dark seam at the root. Colours are the
+    // PotsWatch 42712a0 face palette: outer in his own yellow, inner a
+    // few steps toward SKIN_DARK (blend 90), never the solid dark disc
+    // that read as an orange ring.
+    {
+        const int ew = S(BaseClothes::EAR_W), eh = S(BaseClothes::EAR_H);
+        for (int8_t sg = -1; sg <= 1; sg += 2) {
+            const int ex = cx2 + sg * S(BaseClothes::EAR_CENTRE);
+            const int ey = hh + S(BaseClothes::EAR_Y);
+            keyRR(ex - ew / 2, ey - eh / 2, ew, eh, S(1));
+            t.fillRoundRect(ex - ew / 2, ey - eh / 2, ew, eh, S(1), furMain);
+            t.fillRoundRect(ex - ew / 2 + 1, ey - eh / 2 + 1, ew - 2, eh - 2, S(1),
+                            blend(furMain, SKIN_DARK, 90));
+        }
+    }
+
     // Head — the user's rectangular cut (2026-12-11): narrower (26u globe,
     // 28u keyline) and flatter than the old 30u/32u round slab, radius 4
     // instead of 7, so he reads as a blocky head over the 22u torso rather
@@ -7869,21 +7892,6 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillTriangle(cx2 - S(11), hh + S(3), cx2 - S(8), hh - S(4), cx2 - S(4), hh + S(3), furLight);
         keyT(cx2 + S(4),  hh + S(3), cx2 + S(8), hh - S(4), cx2 + S(11),hh + S(3));
         t.fillTriangle(cx2 + S(4),  hh + S(3), cx2 + S(8), hh - S(4), cx2 + S(11),hh + S(3), furLight);
-    }
-
-    // Ears — small rounded squares hugging the narrow face, from the
-    // PotsWatch 42712a0 face palette: outer in his own yellow, inner a
-    // few steps toward SKIN_DARK (blend 90), never the solid dark disc
-    // that read as an orange ring.
-    {
-        const int ew = S(4), eh = S(4);
-        for (int8_t sg = -1; sg <= 1; sg += 2) {
-            const int ex = cx2 + sg * S(11);
-            const int ey = hh + S(13);
-            t.fillRoundRect(ex - ew / 2, ey - eh / 2, ew, eh, S(1), furMain);
-            t.fillRoundRect(ex - ew / 2 + 1, ey - eh / 2 + 1, ew - 2, eh - 2, S(1),
-                            blend(furMain, SKIN_DARK, 90));
-        }
     }
 
     // Cheeks — a deeper shade of the SAME yellow (blend 60 toward
@@ -8027,7 +8035,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // of the normal both-eyes blink cycle -- a wink is one eye,
         // not two.
         bool winking = (m == Mood::WINK);
-        uint16_t openLens = blend(BG, shadeTint, 60);
+        // 170/256 toward the tint, not the old 60: at 60 every tint on
+        // the dark CYD theme collapsed to near-identical dark blue
+        // (CYAN #002452 vs PURPLE #210052 measured), so the saved
+        // choice was invisible. The tints themselves, their indices
+        // and TH3 0N3's own lenses are untouched -- only this mix moves.
+        uint16_t openLens = blend(BG, shadeTint, 170);
         uint16_t lensL = (blink || winking) ? BLACK : openLens;
         uint16_t lensR = blink ? BLACK : openLens;
         // sd slides the whole pair down the bridge of his nose during a
@@ -8059,10 +8072,20 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                     t.fillRoundRect(ex - erx, hh + S(10) - ery,
                                     2 * erx, 2 * ery, S(1), WHITE);
                     if (lashesShown()) {
+                        // Two short flicks fanning up-and-out from the
+                        // eye's outer top corner, of unequal length --
+                        // longer toward the temple. Both start ON the
+                        // corner pixel so rounding at small scales can
+                        // never detach them from the lid, and the pair
+                        // reads as a mischievous flick, not a comb.
                         const int ly = hh + S(10) - ery;
                         const int lx = ex + sg * erx;
-                        t.drawLine(lx, ly, lx + sg, ly - S(1) - 1, BLACK);
-                        t.drawLine(lx - sg, ly, lx, ly - S(1) - 1, BLACK);
+                        const int sdx = sg * (S(BaseClothes::LASH_SHORT_DX) > 0 ? S(BaseClothes::LASH_SHORT_DX) : 1);
+                        const int sdy = -(S(-BaseClothes::LASH_SHORT_DY) > 0 ? S(-BaseClothes::LASH_SHORT_DY) : 2);
+                        const int ldx = sg * (S(BaseClothes::LASH_LONG_DX) > 0 ? S(BaseClothes::LASH_LONG_DX) : 1);
+                        const int ldy = -(S(-BaseClothes::LASH_LONG_DY) > 0 ? S(-BaseClothes::LASH_LONG_DY) : 3);
+                        t.drawLine(lx, ly, lx + sdx, ly + sdy, BLACK);
+                        t.drawLine(lx, ly, lx + ldx, ly + ldy, BLACK);
                     }
                 }
                 // Pupils ride just below centre, so a smaller eye does not

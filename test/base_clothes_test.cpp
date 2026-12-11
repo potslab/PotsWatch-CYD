@@ -41,6 +41,16 @@ int main() {
     // therefore never silently repaints it dark/blue/yellow -- the base
     // look's own colours come only with the base-look choice itself.
     assert(BaseClothes::DEFAULT_SHIRT_COLOR == 0x2104);   // dark grey
+    // Face geometry (round 4): the ear must protrude past the 26u
+    // head's edge -- centred on it, not flush inside the keyline --
+    // and the lash flicks fan up-and-out, unequal, from the corner.
+    assert(BaseClothes::HEAD_HALF_W == 13);
+    assert(BaseClothes::EAR_CENTRE >= BaseClothes::HEAD_HALF_W);
+    assert(BaseClothes::EAR_OUTER_REACH > BaseClothes::HEAD_HALF_W + 1);
+    assert(BaseClothes::EAR_W >= 4 && BaseClothes::EAR_H >= 5);
+    assert(BaseClothes::LASH_SHORT_DX > 0 && BaseClothes::LASH_SHORT_DY < 0);
+    assert(BaseClothes::LASH_LONG_DX > BaseClothes::LASH_SHORT_DX);
+    assert(BaseClothes::LASH_LONG_DY < BaseClothes::LASH_SHORT_DY);
     assert(BaseClothes::DEFAULT_SHORTS_COLOR == 0x1A7B);  // blue
     assert(BaseClothes::DEFAULT_SHOES_COLOR == 0xFEE0);   // yellow
     assert(BaseClothes::LOGO_COLOR == 0x07E0);            // Matrix green
