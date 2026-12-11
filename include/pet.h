@@ -94,4 +94,9 @@ namespace Pet {
     // 2 Shake it, 3 three of him. The console's MEATY IGLOO and the rest, and
     // the emulator.
     void meatyAct(int8_t which);
+
+    // Lab hook (the emulator): VAPOR SHAGGY's next visit starts on the
+    // next tick instead of after his 8 s idle beat, so a screenshot can
+    // show the pet beside the body. Nothing on a board calls this.
+    void startVisitNow();
 }

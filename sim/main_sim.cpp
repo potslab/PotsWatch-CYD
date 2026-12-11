@@ -18,6 +18,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <errno.h>
 
 #include <TFT_eSPI.h>
 #include "theme.h"
@@ -331,6 +334,12 @@ static void usage() {
         "  --gps             a fresh GPS fix: CLEAR's GPS label, DIAGNOSTICS' GPS lines,\n"
         "                    the ALERT card's place\n"
         "  --pet N           companion: 0 off, 1 VAPOR SHAGGY, 2 the yeti, 3 C1iPPY, 4 T0@$TY, 5 the ball, 6 MEATY\n"
+        "  --glasses N       shades: 0 off (bare eyes), 1..4 the tints after --petstrokes\n"
+        "                    (saved shadeIdx + glasses switch; default: fresh board)\n"
+        "  --petstrokes N    lifetime pets counted for the tint unlocks (0..49: 1 tint,\n"
+        "                    10: 2, 25: 3, 50: 4)\n"
+        "  SQUACHSIM_PETNOW=1  SHAGGY's visit starts at once and stays (lab frames of\n"
+        "                    the pet beside the body, instead of waiting out his clock)\n"
         "  --peer N          draw a visiting SquachMesh peer in outfit N\n"
         "  --peername NAME   give that visitor a custom name\n"
         "  --crowd N         clear screen: N squad members in range, roaming with ours\n"
@@ -349,6 +358,11 @@ static void usage() {
 namespace Squachy { extern uint32_t t3DejaEvery; }
 
 int main(int argc, char** argv) {
+    // --glasses/--petstrokes are applied below from a file-backed NVS
+    // (SQUACHSIM_NVS=<dir> squachsim ...): the shim Preferences persists
+    // one file per namespace there, so a seeded squachy.nvs is what
+    // ensurePrefsLoaded reads. No re-exec: the caller owns the dir and
+    // can reuse it across runs to prove the tint survives a restart.
     if (argc < 2) { usage(); return 2; }
     std::string screen  = argv[1];
     std::string outPath = (argc > 2 && argv[2][0] != '-') ? argv[2] : "squachsim.png";
@@ -362,6 +376,7 @@ int main(int argc, char** argv) {
     int confirmRow = -1;   // settings screen: put a confirm panel up
     int scrollBy = 0;      // settings screen: scroll down N rows first
     int bg = -1, themeIdx = -1, frames = 90, sequence = 1, outfitIdx = -1, poseIdx = -1, petIdx = -1;
+    int glassesIdx = -1, petStrokes = -1;
     int skinIdx = -1, motionIdx = -1; bool plainDesk = false;
     // Background taps to inject during the warm-up, as frame:x:y. Every egg
     // (the lodge, the moon, the gold toaster, the starfield eye, the aquarium
@@ -422,6 +437,8 @@ int main(int argc, char** argv) {
         else if (a == "--plain") plainDesk = true;
         else if (a == "--outfit" && i + 1 < argc) outfitIdx = atoi(argv[++i]);
         else if (a == "--pet" && i + 1 < argc) petIdx = atoi(argv[++i]);
+        else if (a == "--glasses" && i + 1 < argc) glassesIdx = atoi(argv[++i]);
+        else if (a == "--petstrokes" && i + 1 < argc) petStrokes = atoi(argv[++i]);
         else if (a == "--pose" && i + 1 < argc) poseIdx = atoi(argv[++i]);
         else if (a == "--frames" && i + 1 < argc) frames = atoi(argv[++i]);
         else if (a == "--sequence" && i + 1 < argc) sequence = atoi(argv[++i]);
@@ -483,6 +500,51 @@ int main(int argc, char** argv) {
     Settings::load();
     Clock::begin();
     Regulars::begin();
+    // --petstrokes N / --glasses N: the shades' tint unlocks and the saved
+    // glasses switch. The stroke count ("pets") has no public setter, so
+    // it is seeded into NVS before any Squachy call loads prefs -- but
+    // the in-memory Preferences shim keeps one map per INSTANCE, so a
+    // seed instance that never reaches disk is invisible to s_petPrefs
+    // and ensurePrefsLoaded quietly reads the default CYAN. Hence this
+    // block always runs against a FILE-backed NVS dir: the sim re-execs
+    // itself (see main() below) with SQUACHSIM_NVS set to a scratch dir
+    // seeded here, and the child process re-reads "shadeIdx"/"glasses"
+    // from that file through the real loader. The tint then goes
+    // through the public API (setGlasses + the real SHADES COLOR cycle),
+    // which is also the live path being exercised here.
+    // --glasses 1..4 requests that tint (1 CYAN .. 4 PURPLE), raising the
+    // strokes to unlock it (50 unlocks all four, 25 three, 10 two) unless
+    // --petstrokes said otherwise; --glasses 0 is the bare face.
+    if (petStrokes >= 0 || glassesIdx >= 0) {
+        Preferences seed;
+        seed.begin("squachy", false);
+        if (petStrokes >= 0) seed.putUInt("pets", (uint32_t)petStrokes);
+        if (glassesIdx > 0 && petStrokes < 0) {
+            const int tint = glassesIdx - 1;
+            seed.putUInt("pets", tint >= 3 ? 50u : tint >= 2 ? 25u : tint >= 1 ? 10u : 0u);
+        }
+        if (glassesIdx > 0) {
+            // Seed the bare face carrying the requested tint's
+            // predecessor and take the one step on -- off ->
+            // predecessor+1. (Walking glassesIdx times from off(CYAN)
+            // overshoots to NO GLASSES for PURPLE.) The first call
+            // below loads prefs through ensurePrefsLoaded, so it must
+            // read the FILE the re-exec seeded -- which is exactly why
+            // the parent seeded a scratch SQUACHSIM_NVS dir: without a
+            // backing file this seed is a private in-memory map seen by
+            // nobody else, and the cycle steps from the loader default
+            // (off, CYAN) to PINK for every tint.
+            Preferences seed2;
+            seed2.begin("squachy", false);
+            seed2.putUChar("shadeIdx", (uint8_t)(glassesIdx - 2 < 0 ? 0 : glassesIdx - 2));
+            Squachy::setGlasses(false);   // first Squachy call: loads prefs (seeded shadeIdx, off)
+            for (int k = 0; k < 1; k++) Squachy::cycleShadesColor();
+            fprintf(stderr, "--glasses %d: SHADES COLOR now %s\n",
+                    glassesIdx, Squachy::shadesColorName());
+        } else if (glassesIdx == 0) {
+            Squachy::setGlasses(false);
+        }
+    }
     // Settings' own cycle* mutators are the only public way in, so walk
     // them to the requested index rather than reaching past the API.
     if (themeIdx >= 0) while ((int)Settings::paletteIndex() != themeIdx % (int)Theme::PALETTE_COUNT) Settings::cyclePalette();
@@ -705,6 +767,10 @@ int main(int argc, char** argv) {
     // SQUACHSIM_CLIPCATCH=TYPE: C1iPPY has just seen a catch of that type and
     // has his expert opinion ready.
     if (const char* cc = getenv("SQUACHSIM_CLIPCATCH")) Pet::noteCatch((uint8_t)atoi(cc));
+    // SQUACHSIM_PETNOW=1: VAPOR SHAGGY (--pet 1) starts his visit at once
+    // instead of after his 8 s idle beat, so a lab frame can show the pet
+    // beside the body without guessing how many warm-up frames to spend.
+    if (getenv("SQUACHSIM_PETNOW")) Pet::startVisitNow();
     // SQUACHSIM_YETI=0 or 1: the yeti pet (--pet 2) comes straight on and
     // dances the disco (0) or the floss (1).
     if (const char* yd = getenv("SQUACHSIM_YETI")) Pet::yetiDance((int8_t)atoi(yd));

@@ -179,6 +179,9 @@ namespace Squachy {
     // already unlocked.
     const char* nickname();
     void        cycleNickname();
+    // SHADES COLOR walks "NO GLASSES" first, then the unlocked tints
+    // (CYAN..PURPLE). "No glasses" is s_glassesOn=false, never an
+    // index, so a saved shadeIdx survives it untouched (shades_cycle.h).
     const char* shadesColorName();
     void        cycleShadesColor();
     // The base look's colours: a tee, shorts and sneakers, each cycled
