@@ -54,6 +54,16 @@ uint32_t hash32(uint32_t n) { n ^= 61; n ^= n >> 16; n += n << 3; n ^= n >> 4; n
 inline float hashf(uint32_t n) { return (hash32(n) & 0xFFFFFF) / 16777216.0f; }
 
 void text(TFT_eSPI& t, int x, int y, const char* s, uint16_t fg, uint16_t bg, uint8_t size, uint8_t align = 0) {
+    // RU lines go through the RU faces: size 2 takes the 16px face at
+    // size 1 (the same 16px line the doubled built-in face gives).
+    if (Theme::isRu(s)) {
+        t.setTextFont(1); t.setTextSize(1); t.setTextWrap(false);
+        const int w = size > 1 ? Theme::textWidthRU16(t, s) : Theme::textWidthRU(t, s);
+        t.setTextColor(fg, bg);
+        t.setCursor(align == 1 ? x - w / 2 : (align == 2 ? x - w : x), y);
+        if (size > 1) Theme::printRU16(t, s); else Theme::printRU(t, s);
+        return;
+    }
     t.setTextFont(1); t.setTextSize(size); t.setTextWrap(false);
     const int w = t.textWidth(s);
     t.setTextColor(fg, bg);
@@ -597,9 +607,9 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
     s_L = &layFor(t.width(), t.height());   // the panel can turn while this is up
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     if (t.width() < t.height() && !hasRow(t.width(), t.height())) {   // no upright layout for this size
-        Theme::drawTitleBar(t, ">> HUMAN SENSING <<");
-        text(t, t.width() / 2, t.height() / 2 - 20, "HUMAN SENSING", Theme::CYAN, Theme::BG, 2, 1);
-        text(t, t.width() / 2, t.height() / 2 + 4, "turn the board sideways", Theme::WHITE, Theme::BG, 1, 1);
+        Theme::drawTitleBar(t, Theme::tr(">> HUMAN SENSING <<", ">> ЧУВСТВА <<"));
+        text(t, t.width() / 2, t.height() / 2 - 20, Theme::tr("HUMAN SENSING", "ЧУВСТВА"), Theme::CYAN, Theme::BG, 2, 1);
+        text(t, t.width() / 2, t.height() / 2 + 4, Theme::tr("turn the board sideways", "поверни плату боком"), Theme::WHITE, Theme::BG, 1, 1);
         buttons(t);
         return;
     }
@@ -610,7 +620,7 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
         if (s_page == 1) scopeScreen(t, now);
         else if (s_page == 2) sneakScreen(t, now);
         else vitalsScreen(t, now);
-        Theme::drawTitleBar(t, ">> HUMAN SENSING <<");
+        Theme::drawTitleBar(t, Theme::tr(">> HUMAN SENSING <<", ">> ЧУВСТВА <<"));
         statusLine(t, now);
         pageDots(t);
         buttons(t);

@@ -51,9 +51,11 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     // came through the gaps in every word.
     Theme::drawListRowPanel(t, w, y, hgt);
     // FONTS > MENUS: a row the bigger size would run off the screen steps
-    // back down, label and value together.
+    // back down, label and value together. Measured and printed through the
+    // RU-aware helpers, like every other row list: the translated labels are
+    // Cyrillic, and the plain GLCD face has no glyphs for it.
     Theme::menuFontOn(t, false);
-    while (t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 16 && Theme::menuFontSmaller(t)) {}
+    while (Theme::rowWidth(t, label) + (value ? Theme::rowWidth(t, value) + 8 : 0) > w - 16 && Theme::menuFontSmaller(t)) {}
     t.setTextWrap(false);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
     // On the large panels the taller heading leaves 31-row rows in landscape,
@@ -61,13 +63,11 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     // bottom edge; centred on the panel (drawListRowPanel's inset) they clear.
     const int ty = Theme::large() ? y + 1 + (hgt - 4 - t.fontHeight()) / 2
                                   : y + (hgt - t.fontHeight()) / 2;
-    t.setCursor(8, ty);
-    t.print(label);
+    Theme::rowPrint(t, label, 8, ty);
     if (value) {
         t.setTextColor(valueCol, Theme::BG);
-        const int vw = t.textWidth(value);
-        t.setCursor(w - 8 - vw, ty);
-        t.print(value);
+        const int vw = Theme::rowWidth(t, value);
+        Theme::rowPrint(t, value, w - 8 - vw, ty);
     }
     t.setTextFont(1);
 }
@@ -90,7 +90,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     Theme::restorePalette(saved);
     Theme::dimRegion(t, 0, 0, w, h, 128);
 
-    Theme::drawListHeading(t, "SQUACHMESH", Theme::VAPOR_PINK);
+    Theme::drawListHeading(t, "POTSMESH", Theme::VAPOR_PINK);
 
     int top, rowH;
     geom(t, top, rowH);
@@ -106,48 +106,51 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     // the row with a consequence: green reads as "you are visible to anybody
     // scanning", which is worth being able to see at a glance rather than
     // read.
-    row(t, w, rowY(0), rowH, "DETECT",   Settings::meshDetectLabel(),
+    row(t, w, rowY(0), rowH, Theme::tr("DETECT", "ПРИЁМ"), Settings::meshDetectLabel(),
         Settings::meshDetect() ? Theme::GREEN : Theme::W95_SHADOW);
-    row(t, w, rowY(1), rowH, "TRANSMIT", Settings::meshTransmitLabel(),
+    row(t, w, rowY(1), rowH, Theme::tr("TRANSMIT", "ЭФИР"), Settings::meshTransmitLabel(),
         Settings::meshTransmit() ? Theme::AMBER : Theme::W95_SHADOW);
     // MESSAGES says ERR rather than OFF when the crypto self-test failed at
     // boot: a switch that cannot be turned on should not look like one that
     // merely isn't.
     const bool st = MeshTalk::selfTestOk();
-    row(t, w, rowY(2), rowH, "MESSAGES",
-        !st ? "ERR" : (Settings::messagesOn() ? "ON" : "OFF"),
+    row(t, w, rowY(2), rowH, Theme::tr("MESSAGES", "СООБЩЕНИЯ"),
+        !st ? Theme::tr("ERR", "СБОЙ") : Theme::tr(Settings::messagesOn() ? "ON" : "OFF",
+                                                   Settings::messagesOn() ? "ВКЛ" : "ВЫКЛ"),
         !st ? Theme::RED : (Settings::messagesOn() ? Theme::GREEN : Theme::W95_SHADOW));
     // How many of them may be on the main screen at once. A tap steps it
     // here: it had a page of its own holding only this, and the desk's count
     // lives on the DESK MODE page.
     // Serious catches shared with the squad. Grey when it is on but cannot
     // do anything: no messages, or no phrase to seal them with.
-    row(t, w, rowY(3), rowH, "HEADS-UP", Settings::meshHeadsUp() ? "ON" : "OFF",
+    row(t, w, rowY(3), rowH, Theme::tr("HEADS-UP", "НАВОДКА"),
+        Theme::tr(Settings::meshHeadsUp() ? "ON" : "OFF", Settings::meshHeadsUp() ? "ВКЛ" : "ВЫКЛ"),
         Settings::meshHeadsUp() && MeshTalk::ready() ? Theme::GREEN : Theme::W95_SHADOW);
-    row(t, w, rowY(4), rowH, "CROWD", Settings::meshCrowdLabel(),
+    row(t, w, rowY(4), rowH, Theme::tr("CROWD", "ТОЛПА"), Settings::meshCrowdLabel(),
         Settings::meshCrowd() > 1 ? Theme::GREEN : Settings::meshCrowd() == 0 ? Theme::AMBER : Theme::W95_SHADOW);
     // Everybody who has ever held the phrase, here or not.
     char sq[12];
     const uint8_t members = MeshTalk::rosterCount();
     if (members) snprintf(sq, sizeof sq, "%u >", (unsigned)members);
-    else         snprintf(sq, sizeof sq, "NONE >");
-    row(t, w, rowY(5), rowH, "SQUAD", sq, members ? Theme::GREEN : Theme::W95_SHADOW);
+    else         snprintf(sq, sizeof sq, "%s", Theme::tr("NONE >", "НЕТ >"));
+    row(t, w, rowY(5), rowH, Theme::tr("SQUAD", "СКВАД"), sq, members ? Theme::GREEN : Theme::W95_SHADOW);
     // Never the phrase itself. This screen is looked at over shoulders.
-    row(t, w, rowY(6), rowH, "PHRASE",
-        MeshTalk::havePhrase() ? "SET >" : "NONE >",
+    row(t, w, rowY(6), rowH, Theme::tr("PHRASE", "ФРАЗА"),
+        Theme::tr(MeshTalk::havePhrase() ? "SET >" : "NONE >",
+                  MeshTalk::havePhrase() ? "ЕСТЬ >" : "НЕТ >"),
         MeshTalk::havePhrase() ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
 #if !defined(STICKS3)   // naming him means a keyboard: not on two buttons
-    row(t, w, rowY(7), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
+    row(t, w, rowY(7), rowH, Theme::tr("NAME", "ИМЯ"), nm, Theme::VAPOR_YELLOW);
 #endif
 
     // One line saying what the two switches actually mean together, because
     // "DETECT off, TRANSMIT on" is not self-evidently "they can see you but
     // you cannot see them".
     const bool d = Settings::meshDetect(), x = Settings::meshTransmit();
-    const char* note = d && x ? "You see them, they see you."
-                     : d      ? "You see them. They cannot see you."
-                     : x      ? "They see you. You cannot see them."
-                              : "Off. Nothing sent, nothing shown.";
+    const char* note = d && x ? Theme::tr("You see them, they see you.", "Ты видишь их, они видят тебя.")
+                     : d      ? Theme::tr("You see them. They cannot see you.", "Ты видишь их. Они тебя - нет.")
+                     : x      ? Theme::tr("They see you. You cannot see them.", "Они видят тебя. Ты их - нет.")
+                              : Theme::tr("Off. Nothing sent, nothing shown.", "Выключено. Ничего не шлём и не видим.");
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::W95_LIGHT, Theme::BG);
     // Seven rows leave no room under them in landscape, so there the one
@@ -155,25 +158,46 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     // about messages if there is one, else what the two switches mean.
     const bool below = top + vis * rowH + 6 + 2 * t.fontHeight() + 3 <= h - Theme::pinnedBackH(t.width()) - 2;
     if (below) {
-        t.setCursor(8, top + vis * rowH + 6);
-        t.print(note);
+        // The notes are translated too, and the body faces have no Cyrillic:
+        // an RU line goes through the 9px RU face at size 1.
+        if (Theme::isRu(note)) {
+            t.setTextSize(1);
+            t.setCursor(8, top + vis * rowH + 6);
+            Theme::printRU(t, note);
+        } else {
+            t.setCursor(8, top + vis * rowH + 6);
+            t.print(note);
+        }
     }
 
     // And one for messages, which need both halves: DETECT to hear one,
     // TRANSMIT to answer.
+    const char* mnoteOk = Theme::tr("Messages: reading and replying.",
+                                     "Сообщения: читаем и отвечаем.");
     const char* mnote =
-        !MeshTalk::selfTestOk()      ? "Messages off: crypto self-test failed."
+        !MeshTalk::selfTestOk()      ? Theme::tr("Messages off: crypto self-test failed.",
+                                                 "Сообщения выключены: крипто-самотест не прошёл.")
       : !Settings::messagesOn()      ? nullptr
-      : !MeshTalk::havePhrase()      ? "Messages need a phrase to share first."
-      : !Settings::meshDetect()      ? "Messages need DETECT on to be heard."
-      : !Settings::meshTransmit()    ? "Messages: you can read, not reply."
-                                     : "Messages: reading and replying.";
+      : !MeshTalk::havePhrase()      ? Theme::tr("Messages need a phrase to share first.",
+                                                 "Сначала дайте скваду общую фразу.")
+      : !Settings::meshDetect()      ? Theme::tr("Messages need DETECT on to be heard.",
+                                                 "Для приёма сообщений включите ПРИЁМ.")
+      : !Settings::meshTransmit()    ? Theme::tr("Messages: you can read, not reply.",
+                                                 "Сообщения: только читать, без ответов.")
+                                     : mnoteOk;
     if (below && mnote) {
-        t.setCursor(8, top + vis * rowH + 6 + t.fontHeight() + 3);
-        t.print(mnote);
+        const int ly = top + vis * rowH + 6 + t.fontHeight() + 3;
+        if (Theme::isRu(mnote)) {
+            t.setTextSize(1);
+            t.setCursor(8, ly);
+            Theme::printRU(t, mnote);
+        } else {
+            t.setCursor(8, ly);
+            t.print(mnote);
+        }
     }
     if (!below) {
-        const bool warn = mnote && strcmp(mnote, "Messages: reading and replying.") != 0;
+        const bool warn = mnote && strcmp(mnote, mnoteOk) != 0;
         const char* one = warn ? mnote : note;
 #if defined(SQW_SMALL)
         // 240 wide: the long notes ran over the heading. Same news, shorter.
@@ -189,11 +213,18 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
         }
 #endif
         t.setTextColor(warn ? Theme::AMBER : Theme::W95_LIGHT, Theme::BG);
-        t.setCursor(w - 8 - t.textWidth(one), Theme::listHeadingY(t));
-        t.print(one);
+        const int ow = Theme::isRu(one) ? Theme::textWidthRU(t, one) : t.textWidth(one);
+        if (Theme::isRu(one)) {
+            t.setTextSize(1);
+            t.setCursor(w - 8 - ow, Theme::listHeadingY(t));
+            Theme::printRU(t, one);
+        } else {
+            t.setCursor(w - 8 - ow, Theme::listHeadingY(t));
+            t.print(one);
+        }
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t, Theme::tr("[ BACK ]", "[ НАЗАД ]"));
 }
 
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

@@ -1840,7 +1840,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         }
         case SettingsRow::SQUACHMESH:
-            label = "SQUACHMESH";
+            label = Theme::tr("POTSMESH", "POTSMESH");
             value = Settings::meshSummary();
             break;
 #endif

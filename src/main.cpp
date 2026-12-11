@@ -12077,7 +12077,7 @@ void loop() {
 #if defined(SENSE_CYD_APP)
                         case SettingsRow::SENSING:
                             // Opens HUMAN SENSING; the detector pauses while it is up.
-                            Theme::showToast("HUMAN SENSING", "Detector paused while this is open", Theme::CYAN);
+                            Theme::showToast(Theme::tr("HUMAN SENSING", "ЧУВСТВА"), Theme::tr("Detector paused while this is open", "Детектор на паузе, пока открыто"), Theme::CYAN);
                             enterSensing();
                             break;
 #endif
@@ -12801,7 +12801,7 @@ void loop() {
                         if (!mac) break;
                         const MeshTalk::Send r = MeshTalk::inviteStart(mac, uiSquadSelectedName(), now);
                         if (r == MeshTalk::Send::OK)            enterInvite();
-                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast("NO PHRASE TO SHARE", "Set one under SQUACHMESH first", Theme::AMBER);
+                        else if (r == MeshTalk::Send::NOT_READY) Theme::showToast(Theme::tr("NO PHRASE TO SHARE", "НЕЧЕМ ДЕЛИТЬСЯ"), Theme::tr("Set one under POTSMESH first", "Сперва задай в PotsMesh"), Theme::AMBER);
                         else if (r == MeshTalk::Send::TRANSMIT_OFF) Theme::showToast("CAN'T SEND", "Turn TRANSMIT on in SquachMesh", Theme::AMBER);
                         else                                     Theme::showToast("CAN'T START", "Try again in a moment", Theme::AMBER);
                         break;

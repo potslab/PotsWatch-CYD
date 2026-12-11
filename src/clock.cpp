@@ -20,6 +20,7 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #endif
 #include "flood_bench.h" // FLOOD N, for the bench (a no-op outside FLOOD_BENCH builds)
 #include "settings.h"
+#include "theme.h"        // Theme::tr for the date line (RU build)
 #include "wigle_up.h"      // WIGLEKEY, from the flasher page
 #include "encounters.h"    // ENCOUNTER <n>, for the bench
 #include "crowd_bench.h"
@@ -356,13 +357,18 @@ uint32_t localDay() {
 }
 
 static const char* const DAY_NAMES[]   = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+static const char* const DAY_RU[]       = { "ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ" };
 static const char* const MONTH_NAMES[] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                            "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+static const char* const MONTH_RU[]    = { "ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
+                                           "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК" };
 
 void formatDate(char* out, size_t n) {
     struct tm t;
-    if (!localNow(t)) { snprintf(out, n, "NO DATE YET"); return; }
-    snprintf(out, n, "%s %s %d", DAY_NAMES[t.tm_wday], MONTH_NAMES[t.tm_mon], t.tm_mday);
+    if (!localNow(t)) { snprintf(out, n, "%s", Theme::tr("NO DATE YET", "ДАТЫ НЕТ")); return; }
+    const bool ru = Settings::lang() == 1;
+    snprintf(out, n, "%s %s %d", ru ? DAY_RU[t.tm_wday] : DAY_NAMES[t.tm_wday],
+             ru ? MONTH_RU[t.tm_mon] : MONTH_NAMES[t.tm_mon], t.tm_mday);
 }
 
 void formatTime(char* out, size_t n, bool twelveHour, bool* pm) {

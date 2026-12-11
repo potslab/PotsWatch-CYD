@@ -13,6 +13,7 @@
 // Needed this early: the message helpers sit up with the visit machine,
 // above where the rest of this file pulls these in.
 #include "theme.h"
+#include "ru_text.h"     // RuText::count: tile width is glyphs, not bytes
 #include "security.h"   // the lock icon the counter tiles keep clear of
 #include "settings.h"
 #include "meshtalk.h"
@@ -3194,38 +3195,42 @@ void uiClearInit(TFT_eSPI& t) {
 }
 
 static const char* counterLabel(DetectionType t) {
+    // RU labels stay the same glyph count as EN where the row allows it
+    // (six-across landscape, four-across portrait): FLOCK->ФЛОК,
+    // TRACKER->ТРЕКЕР (6), DEAUTH->ДЕАУТ (5), DRONE->ДРОН, CAM->КАМ and the
+    // tracker tags reuse TypeNames::cellRu's short forms.
     switch (t) {
-        case DetectionType::FLOCK:       return "FLOCK";
-        case DetectionType::AXON:        return "AXON";
+        case DetectionType::FLOCK:       return Theme::tr("FLOCK", "ФЛОК");
+        case DetectionType::AXON:        return Theme::tr("AXON", "АКСОН");
         // Not just Meta any more -- Snap Spectacles and Luxottica land here too.
-        case DetectionType::META:        return "GLASS";
-        case DetectionType::SKIMMER:     return "SKIM";
+        case DetectionType::META:        return Theme::tr("GLASS", "ОЧКИ");
+        case DetectionType::SKIMMER:     return Theme::tr("SKIM", "СКИМ");
         // AIRTAG doubles as the combined "TRACKER" bucket here -- see
         // counterCount() below. GOOGLE_TAG/TILE/SAMSUNG_TAG keep their
         // own labels everywhere else (LOG screen, colors, vendor
         // names); this is just the compact main-screen row folding all
         // four BLE-tracker types into one column to save space. RING
         // folds into CAM the same way.
-        case DetectionType::AIRTAG:      return "TRACKER";
-        case DetectionType::DRONE:       return "DRONE";
-        case DetectionType::RAVEN:       return "RAV";
-        case DetectionType::ALPR:        return "ALPR";
-        case DetectionType::CAMERA:      return "CAM";
-        case DetectionType::SAMSUNG_TAG: return "STAG";
-        case DetectionType::GOOGLE_TAG:  return "GTAG";
-        case DetectionType::TILE:        return "TILE";
-        case DetectionType::RING:        return "RING";
+        case DetectionType::AIRTAG:      return Theme::tr("TRACKER", "ТРЕКЕР");
+        case DetectionType::DRONE:       return Theme::tr("DRONE", "ДРОН");
+        case DetectionType::RAVEN:       return Theme::tr("RAV", "РАВ");
+        case DetectionType::ALPR:        return Theme::tr("ALPR", "АЛПР");
+        case DetectionType::CAMERA:      return Theme::tr("CAM", "КАМ");
+        case DetectionType::SAMSUNG_TAG: return Theme::tr("STAG", "СТАГ");
+        case DetectionType::GOOGLE_TAG:  return Theme::tr("GTAG", "ГТАГ");
+        case DetectionType::TILE:        return Theme::tr("TILE", "ТАЙЛ");
+        case DetectionType::RING:        return Theme::tr("RING", "РИНГ");
         // Four letters, like HACK: this row is packed six-across.
-        case DetectionType::IBEACON:     return "BCON";
-        case DetectionType::DEAUTH:      return "DEAUTH";
-        case DetectionType::EVILTWIN:    return "EVIL";
+        case DetectionType::IBEACON:     return Theme::tr("BCON", "МАЯК");
+        case DetectionType::DEAUTH:      return Theme::tr("DEAUTH", "ДЕАУТ");
+        case DetectionType::EVILTWIN:    return Theme::tr("EVIL", "ТВИН");
         // Four letters, not "HACKER": this row is packed six-across in
         // landscape and four-across on a 240px portrait panel. EVILTWIN
         // keeps its own label everywhere else -- it just does not get its
         // own column here, because its count is inside this one.
-        case DetectionType::HACKER:      return "HACK";
-        case DetectionType::LORAWAN:     return "LWAN";
-        case DetectionType::MINE:        return "MINE";
+        case DetectionType::HACKER:      return Theme::tr("HACK", "ХАК");
+        case DetectionType::LORAWAN:     return Theme::tr("LWAN", "ЛОРА");
+        case DetectionType::MINE:        return Theme::tr("MINE", "МОЙ");
         default:                         return "?";
     }
 }
@@ -3320,6 +3325,36 @@ static void drawXpTile(TFT_eSPI& t, int x, int y, int w, int h, const char* txt,
     int tx = ix + XP_ICON_W * k;
     t.setTextColor(INK[state]);
     t.setTextSize(k);
+    if (Theme::isRu(txt)) {
+        // Cyrillic has no GLCD bytes to write twice a pixel apart: walk
+        // codepoints, drawing each glyph once at tx and once at tx+1 with
+        // the RU face, on the same 7px advance (k-scaled by the face).
+        const uint8_t keepF = Theme::textFontOf(t);
+        t.setTextFont(1);
+        t.setTextSize(1);
+        const char* p = txt;
+        while (*p) {
+            const char* q = p;
+            RuText::next(&q);
+            char one[5] = {0};
+            const size_t n = (size_t)(q - p);
+            if (n < sizeof(one)) {
+                memcpy(one, p, n);
+                t.setTextColor(INK[state]);
+                t.setCursor(tx, ty);
+                Theme::printRU(t, one);
+                t.setTextColor(INK[state]);
+                t.setCursor(tx + 1, ty);
+                Theme::printRU(t, one);
+            }
+            p = q;
+            tx += XP_ADV * k;
+        }
+        t.setTextSize(k);
+        t.setTextFont(keepF);
+        t.setTextSize(1);
+        return;
+    }
     for (const char* c = txt; *c; c++, tx += XP_ADV * k) {
         t.setCursor(tx, ty);         t.write(*c);
         t.setCursor(tx + 1, ty);     t.write(*c);
@@ -3331,7 +3366,7 @@ static void drawXpTile(TFT_eSPI& t, int x, int y, int w, int h, const char* txt,
 // draws them. Returns its width.
 int uiClearSampleTile(TFT_eSPI& t, int x, int y, const char* txt, uint16_t iconCol) {
     const int k = Theme::xpTileScale();
-    const int w = ((int)strlen(txt) * XP_ADV + 10 + XP_ICON_W) * k;
+    const int w = ((int)RuText::count(txt) * XP_ADV + 10 + XP_ICON_W) * k;
     drawXpTile(t, x, y, w, 12 * k, txt, iconCol, 0, 5 * k, k);
     return w;
 }
@@ -4147,12 +4182,16 @@ void missStart(uint32_t now) {
 // ---- the free roll's die --------------------------------------------------------
 // What he says when one turns up: how to throw it on this board.
 #if defined(CARDPUTER_ADV)
-const char* const FREE_LINE = "A die! Press P to roll it.";
+const char* const FREE_LINE_EN = "A die! Press P to roll it.";
+const char* const FREE_LINE_RU = "Костик! Жми P: бросок.";
 #elif defined(STICKS3)
-const char* const FREE_LINE = "A die! FREE ROLL, in the journal.";
+const char* const FREE_LINE_EN = "A die! FREE ROLL, in the journal.";
+const char* const FREE_LINE_RU = "Костик! Бросок даром, в журнале.";
 #else
-const char* const FREE_LINE = "A die! Tap it to roll.";
+const char* const FREE_LINE_EN = "A die! Tap it to roll.";
+const char* const FREE_LINE_RU = "Костик! Жми: крутим.";
 #endif
+static const char* freeLine() { return Theme::tr(FREE_LINE_EN, FREE_LINE_RU); }
 
 // Thrown: up it goes, from wherever it had got to. What it rolls is decided
 // when it has left the screen (encounterBack), and it comes back down as any
@@ -4713,7 +4752,7 @@ static void encounterBack(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
                 Encounters::setFree(false);
                 Serial.println("[encounter] the free roll's die went unrolled");
             }
-            else if (!s_freeSaid && now - s_freeAt > 2500) { s_freeSaid = true; Squachy::announce(FREE_LINE); }
+            else if (!s_freeSaid && now - s_freeAt > 2500) { s_freeSaid = true; Squachy::announce(freeLine()); }
         }
         s_freeStayLast = now;
         playTick(now, w, u);

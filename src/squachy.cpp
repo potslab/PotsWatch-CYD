@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "signatures.h"
 #include "settings.h"
+#include "type_names.h"    // TypeNames::display: RU type name inside RU chatter
 
 // ---- tempo ----
 // Squachy's behaviour is scheduled in milliseconds: how long a mood lasts,
@@ -297,6 +298,9 @@ static const char* const RUN5_LINES[] = {
 };
 static const char* const RUN10_LINES[] = {
     "Ten %s. I've stopped counting. I haven't.",
+};
+static const char* const RUN10_LINES_RU[] = {
+    "Десять %s. Я сбился со счёта. Нет, не сбился.",
 };
 static const char* const CLOSEST_LINES[] = {
     "Closest %s ever. It could hear me breathing.",
@@ -1823,17 +1827,21 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                 snprintf(ctxBuf, sizeof ctxBuf, pickL(NEW_REGULAR_LINES, NEW_REGULAR_LINES_RU, 3), regular);
                 say(ctxBuf, 5500);
             } else if (s_runN == 3 || s_runN == 5 || s_runN == 10) {
-                const char* tmpl = s_runN == 3 ? pickL(RUN3_LINES, RUN3_LINES_RU, 2) : s_runN == 5 ? pickL(RUN5_LINES, RUN5_LINES_RU, 2) : RUN10_LINES[0];
-                snprintf(ctxBuf, sizeof ctxBuf, tmpl, detectionTypeName(dt), detectionTypeName(dt));
+                // display(), not detectionTypeName(): the EN code inside an
+                // RU template read as a hole in the sentence. EN is the
+                // same string the old call passed, so EN is unchanged.
+                const char* dtN = TypeNames::display(dt);
+                const char* tmpl = s_runN == 3 ? pickL(RUN3_LINES, RUN3_LINES_RU, 2) : s_runN == 5 ? pickL(RUN5_LINES, RUN5_LINES_RU, 2) : pickL(RUN10_LINES, RUN10_LINES_RU, 1);
+                snprintf(ctxBuf, sizeof ctxBuf, tmpl, dtN, dtN);
                 say(ctxBuf, 5500);
             } else if (newClosest && random(0, 3) != 0) {
-                snprintf(ctxBuf, sizeof ctxBuf, pickL(CLOSEST_LINES, CLOSEST_LINES_RU, 3), detectionTypeName(dt));
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(CLOSEST_LINES, CLOSEST_LINES_RU, 3), TypeNames::display(dt));
                 say(ctxBuf, 5500);
             } else if (regular && random(0, 3) != 0) {
                 snprintf(ctxBuf, sizeof ctxBuf, pickL(REGULAR_LINES, REGULAR_LINES_RU, 6), regular, regular);
                 say(ctxBuf, 5000);
             } else if (nemesisHit && random(0, 2) == 0) {
-                snprintf(ctxBuf, sizeof ctxBuf, pickL(NEMESIS_LINES, NEMESIS_LINES_RU, 5), detectionTypeName(dt), detectionTypeName(dt));
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(NEMESIS_LINES, NEMESIS_LINES_RU, 5), TypeNames::display(dt), TypeNames::display(dt));
                 say(ctxBuf, 5000);
             } else if (hitCount >= 8) {
                 // A device that's matched this many times isn't a
@@ -1853,7 +1861,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                                         : (random(0, 2) ? DET_LINES[idx].a : DET_LINES[idx].b);
                 static char oath[96];
                 if (random(0, 3) == 0) {
-                    snprintf(oath, sizeof oath, pickL(OATH_LINES, OATH_LINES_RU, OATH_LINES_N), detectionTypeName(dt));
+                    snprintf(oath, sizeof oath, pickL(OATH_LINES, OATH_LINES_RU, OATH_LINES_N), TypeNames::display(dt));
                     base = oath;
                 }
                 // High confidence hits get the line straight — no need
@@ -3381,6 +3389,7 @@ void unlockAllOutfits() {
 // the same fixed instructional line every single time rather than
 // rolling flavor text that might never mention it.
 static const char* const SCAN_STARTED_LINE = "Tap & hold a result to set a target.";
+static const char* const SCAN_STARTED_LINE_RU = "Жми и держи результат: цель назначена.";
 static const char* const SCAN_HIT_LINES[] = {
     "Ooh, found one!",
     "Got a hit.",
@@ -3403,6 +3412,8 @@ static const char* const SCAN_FOUND_LINES[] = {
 // you sweep by hand.
 static const char* const HUNT_STARTED_LINE =
     "No compass. Turn your body -- weaker means it's behind you.";
+static const char* const HUNT_STARTED_LINE_RU =
+    "Компаса нет. Крутись: слабее значит сзади.";
 static const char* const HUNT_FIRST_SIGNAL_LINES[] = {
     "Oh, there it is!",
     "Got a read. Start walking.",
@@ -4188,7 +4199,7 @@ void scanReaction(ScanMoment moment, uint8_t count) {
             // changes. Longer than his other bubbles get (5500 vs
             // 2200-4500), and MIN_BUBBLE_MS still applies underneath --
             // this is the one line that actually needs to be read.
-            say(SCAN_STARTED_LINE, 5500);
+            say(isRU() ? SCAN_STARTED_LINE_RU : SCAN_STARTED_LINE, 5500);
             s_scanHintUntil = now + SCAN_HINT_GRACE_MS;
             break;
         case ScanMoment::HIT:
@@ -4233,7 +4244,7 @@ void huntReaction(HuntMoment moment) {
             // Longer than his other HUNT bubbles (5500 vs 2200-3500),
             // same reasoning as SCAN_STARTED_LINE -- this is the one
             // line that actually needs to be read.
-            say(HUNT_STARTED_LINE, 5500);
+            say(isRU() ? HUNT_STARTED_LINE_RU : HUNT_STARTED_LINE, 5500);
             s_huntHintUntil = now + HUNT_HINT_GRACE_MS;
             break;
         case HuntMoment::FIRST_SIGNAL:
