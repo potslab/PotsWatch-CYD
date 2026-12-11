@@ -13,6 +13,7 @@
 #include "qwerty.h"
 #include "test_util.h"
 #include <cstdio>
+#include <string.h>
 
 using namespace Qwerty;
 
@@ -25,6 +26,59 @@ static int find(const Key* k, uint8_t n, char ch) {
 }
 static bool overlap(const Key& a, const Key& b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+
+// ---- Russian board (RU build) -------------------------------------------
+// 33 letters incl. Ё as its own key; transliteration only emits
+// MeshMsg::TEXT_CHARSET bytes, Ё/ё -> YO (not E), case folds.
+static void ruBoardChecks(const Screen& s, bool message) {
+    Key rk[KEY_N];
+    const int top = BAND_TOP, bot = s.h - BAND_BOTTOM_INSET;
+    const uint8_t n = layout(s.w, top, bot, rk, message, Board::RU);
+    char m[96];
+    snprintf(m, sizeof m, "RU board complete (%s, %s)", s.name, message ? "message" : "name");
+    (void)m;
+    ck("RU board present", n >= 36);
+    bool seen[RU_N] = {0};
+    int bksp = 0, yo = 0;
+    for (uint8_t i = 0; i < n; i++) {
+        char ch = rk[i].ch;
+        if (isRuKey(ch)) { uint8_t ix = (uint8_t)(ch - RU_BASE); if (ix < RU_N) seen[ix] = true; if (ix == 32) yo++; }
+        if (ch == BKSP) bksp++;
+        ck("RU key inside screen+band", rk[i].x >= 0 && rk[i].y >= top && rk[i].x + rk[i].w <= s.w && rk[i].y + rk[i].h <= bot);
+        ck("RU key hittable (>=18px)", rk[i].w >= 18 && rk[i].h >= 18);
+        for (uint8_t j = 0; j < i; j++) ck("RU keys disjoint", !overlap(rk[i], rk[j]));
+    }
+    bool all = true; for (int i = 0; i < RU_N; i++) all = all && seen[i];
+    ck("every RU letter exactly once (incl Ё)", all);
+    ck("Ё key present exactly once", yo == 1);
+    ck("BKSP present exactly once", bksp == 1);
+    for (uint8_t i = 0; i < n; i++)
+        ck("RU pixel-in-key resolves to itself",
+           keyAt(rk, n, rk[i].x + rk[i].w - 1, rk[i].y + rk[i].h - 1, 0) == (int)i);
+    ck("Ё glyph is Ё", strcmp(ruGlyph(32), "Ё") == 0);
+    ck("Ё transliterates to YO", strcmp(ruTr(32), "YO") == 0);
+    ck("Щ transliterates to SHCH", strcmp(ruTr(8), "SHCH") == 0);
+    for (int i = 0; i < RU_N; i++) {
+        for (const char* s2 = ruTr(i); *s2; s2++)
+            ck("RU_TR byte is air-charset", (*s2 >= 'A' && *s2 <= 'Z') || *s2 == '\'');
+        ck("RU glyph non-empty", ruGlyph(i)[0] != 0);
+    }
+    char dst[64];
+    ck("transliterate ПРИВЕТ", transliterateRu("ПРИВЕТ", dst, sizeof dst) == 6 && strcmp(dst, "PRIVET") == 0);
+    transliterateRu("ёлка", dst, sizeof dst);
+    ck("transliterate ёлка -> YOLKA", strcmp(dst, "YOLKA") == 0);
+    transliterateRu("мир", dst, sizeof dst);
+    ck("lowercase folds", strcmp(dst, "MIR") == 0);
+    transliterateRu("Hi, мир!", dst, sizeof dst);
+    ck("mixed ascii folds + punct", strcmp(dst, "HI, MIR!") == 0);
+    transliterateRu("код 42", dst, sizeof dst);
+    ck("digits pass", strcmp(dst, "KOD 42") == 0);
+    transliterateRu("АБ", dst, 2);
+    ck("cap respected, NUL-terminated", dst[1] == 0 && strlen(dst) <= 1);
+    transliterateRu("€А", dst, sizeof dst);
+    ck("3-byte codepoint dropped whole", strcmp(dst, "A") == 0);
 }
 
 int main() {
@@ -203,5 +257,6 @@ int main() {
         ck("scattered garbage leaves the anchor alone", f.x == 100 && f.y == 100);
     }
 
+    for (const Screen& s : SCREENS) { ruBoardChecks(s, false); ruBoardChecks(s, true); }
     return report();
 }

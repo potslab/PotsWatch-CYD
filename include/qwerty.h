@@ -10,6 +10,7 @@
 #pragma once
 #if SQUACH_MESH
 #include <stdint.h>
+#include <stddef.h>
 
 namespace Qwerty {
 
@@ -20,10 +21,32 @@ constexpr char CLR  = 0x18;   // ASCII CAN
 constexpr char SHUF = 0x19;   // name board only: clear, and pick the next curated name
 constexpr char OK   = '\n';
 
+// The Russian board's letters, as key ids that can never be typed either.
+// A Cyrillic letter is two bytes in UTF-8, so the key carries an id
+// (RU_BASE + index into RU_GLYPH / RU_TR) while the label is drawn from
+// RU_GLYPH and the press appends RU_TR (message board) or the glyph itself
+// (name board). Ё is its own key (index 32) -- the task requires it, unlike
+// the old PotsWatch board which folded it into Е. Transliteration maps
+// Ё/ё to "YO", NOT "E": the two letters stay distinguishable on the air.
+// RU_TR contains only MeshMsg::TEXT_CHARSET bytes, so an untypeable text
+// cannot exist on either board.
+constexpr char    RU_BASE = (char)0x80;
+constexpr uint8_t RU_N    = 33;    // Й..Ъ row order (32) + Ё (index 32)
+inline bool isRuKey(char c) { return c >= RU_BASE && c <= (char)(RU_BASE + RU_N - 1); }
+const char* ruGlyph(uint8_t i);
+const char* ruTr(uint8_t i);
+// UTF-8 in, air-charset out: Cyrillic through RU_TR (lower case lands on the
+// same upper-case tails, Ё/ё -> YO), ASCII letters upper-cased, digits and
+// ` .,?!'-` passed through, everything else dropped whole-codepoint.
+// Spaces survive. Always NUL-terminates; returns bytes written. The length
+// that matters for the wire is strlen(dst) AFTER conversion -- callers must
+// budget/check that, not the source byte length.
+size_t transliterateRu(const char* src, char* dst, size_t cap);
+
 struct Key { int16_t x, y, w, h; char ch; };
 
 // 26 letters, space, backspace, clear, OK.
-constexpr uint8_t KEY_N = 48;   // the message board's 46, with room
+constexpr uint8_t KEY_N = 56;   // the RU message board's 52, with room
 
 // The gap between the last letter of the bottom row and backspace. A number
 // of its own rather than the ordinary key gap, because that is exactly where
@@ -44,10 +67,14 @@ constexpr int BAND_BOTTOM_INSET = 26 + 6 + 6;
 // Rows are un-staggered -- rows two and three share a left edge -- because
 // QWERTY's offset is a typewriter linkage artefact, and squaring it up is
 // where the middle row gets its extra width.
+// `board`: EN is QWERTY; RU is ЙЦУКЕН (11/11/10 + Ё beside Е on row 1's grid
+// rows are eleven wide; Ё takes the 12th slot of row 1 by dropping Х?? no --
+// see qwerty.cpp: rows are 11/11/11 (33 letters), DEL moves to the bottom row.
 // `message`: the board for a SquachMesh message -- a digit row on top, an
 // apostrophe after M, and , . ? ! - around the space bar. A name gets the
 // four-row letters-only board.
-uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message = false);
+enum class Board : uint8_t { EN, RU };
+uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message = false, Board board = Board::EN);
 
 // The one set of KEY_N key rectangles on the board. The phone screen's
 // QWERTY and the WiFi password keyboard both lay their keys out here: one

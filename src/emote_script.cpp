@@ -1,5 +1,6 @@
 // SquachWatch-CYD — emotes as scripts. See include/emote_script.h.
 #include "emote_script.h"
+#include "theme.h"
 
 #if SQUACH_MESH
 #include "state.h"
@@ -424,6 +425,11 @@ void dynLine(uint8_t code, E e, uint8_t setup, char* out, size_t cap) {
 // ones". A slot holding E::COUNT is an EMPTY tile -- the picker draws nothing
 // there and nothing there can be tapped. PRANK has one, where the tickle was.
 const char* const TAB_NAME[TABS] = { "HI", "PLAY", "PRANK", "PARTY", "MOOD", "WATCH" };
+const char* tabName(uint8_t tab) {
+    static const char* const RU[TABS] = { "ПРИВЕТ", "ИГРА", "ШАЛОСТЬ", "ВЕЧЕРИНКА", "НАСТРОЕНИЕ", "ДОЗОР" };
+    if (tab >= TABS) tab = 0;
+    return Theme::tr(TAB_NAME[tab], RU[tab]);
+}
 static const E TAB[TABS][PER_TAB] = {
     { E::WAVE,     E::HIGH_FIVE, E::FIST_BUMP, E::HANDSHAKE,   E::SALUTE,   E::BOW },
     { E::RPS,      E::COIN,      E::DICE,      E::ARM_WRESTLE, E::TUG,      E::LEAPFROG },
@@ -448,8 +454,27 @@ static const char* const NAME[(size_t)E::COUNT][2] = {
     { "SELFIE", "" },
 };
 
-const char* name(E e) { return (uint8_t)e < (uint8_t)E::COUNT ? NAME[(uint8_t)e][0] : ""; }
-const char* sub(E e)  { return (uint8_t)e < (uint8_t)E::COUNT ? NAME[(uint8_t)e][1] : ""; }
+static const char* const NAME_RU[(size_t)E::COUNT][2] = {
+    { "ВЗМАХ", "" }, { "ДАЙ ПЯТЬ", "" }, { "БАТТЛ", "" }, { "КАМЕНЬ", "НОЖНИЦЫ" },
+    { "СНЕЖОК", "" }, { "БУ!", "" },
+    { "КУЛАК", "" }, { "ТАЙНОЕ", "РУКОПОЖАТИЕ" }, { "САЛЮТ", "" }, { "ПОКЛОН", "" }, { "ОБЪЯТИЯ", "" },
+    { "МОНЕТКА", "" }, { "КУБИКИ", "" }, { "АРМ", "РЕСТЛИНГ" }, { "КАНАТ", "" },
+    { "ЧЕХАРДА", "" },
+    { "ТОРТ", "" }, { "ВОДЯНАЯ", "БОМБОЧКА" }, { "БУМАЖНЫЙ", "САМОЛЁТ" }, { "БОЙ", "ПОДУШКАМИ" },
+    { "ПОДАРОК", "" }, { "ВКУСНЯШКА", "" }, { "УРА", "" }, { "КОНФЕТТИ", "" }, { "САЛЮТ", "" },
+    { "СЕРДЕЧКО", "" }, { "СМЕХ", "" }, { "ГРУСТЬ", "" }, { "РЫК", "" }, { "СПЛЮ", "" },
+    { "ШАПОЧКИ", "ИЗ ФОЛЬГИ" }, { "ФОТО!", "" }, { "ВИДЕЛ?", "" }, { "ВОЙ", "" },
+    { "СЕЛФИ", "" },
+};
+
+const char* name(E e) {
+    if ((uint8_t)e >= (uint8_t)E::COUNT) return "";
+    return Theme::tr(NAME[(uint8_t)e][0], NAME_RU[(uint8_t)e][0]);
+}
+const char* sub(E e)  {
+    if ((uint8_t)e >= (uint8_t)E::COUNT) return "";
+    return Theme::tr(NAME[(uint8_t)e][1], NAME_RU[(uint8_t)e][1]);
+}
 
 } // namespace EmoteScript
 #endif // SQUACH_MESH

@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SquachMesh messages at runtime. See include/meshtalk.h.
 #include "meshtalk.h"
+#include "theme.h"
 #include "gnss.h"
 
 #if SQUACH_MESH
@@ -1243,8 +1244,11 @@ bool takeRead(char* who, size_t cap) {
 
 const char* lineText(const Message& m) {
     if (m.text) return m.body;
-    if (m.unknownLine) return "(a line this build doesn't know)";
-    return MeshMsg::CANNED[m.canned < MeshMsg::CANNED_N ? m.canned : 0];
+    if (m.unknownLine) return Theme::tr("(a line this build doesn't know)", "(строка, которой эта сборка не знает)");
+    // cannedLine(), not CANNED[]: the index is what travels, each board
+    // renders it in its own language, and this is the only path a received
+    // message's text takes to a bubble.
+    return MeshMsg::cannedLine(m.canned);
 }
 
 } // namespace MeshTalk

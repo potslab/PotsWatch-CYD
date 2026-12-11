@@ -363,6 +363,18 @@ static const char* const ONBOARD_LINES[] = {
     "That's everything. Stay squachy.",
 };
 static const uint8_t  ONBOARD_N        = sizeof(ONBOARD_LINES) / sizeof(ONBOARD_LINES[0]);
+
+// ---- Russian chatter (RU build) ------------------------------------------
+// Banks ported from PotsWatch src/potsy_ru*.inc (42712a0), same counts/order
+// as the EN tables above; picked by the same rolls via pickL(). isRU() is
+// Settings::lang()==1, so the EN build never reaches the RU pointers.
+static inline bool isRU() { return Settings::lang() == 1; }
+static const char* pickL(const char* const* en, const char* const* ru, int n) {
+    const int i = random(0, n);
+    return isRU() ? ru[i] : en[i];
+}
+#include "squachy_ru.inc"
+
 static const uint32_t ONBOARD_STEP_MS  = 11000; // auto-advances if nobody taps
 
 static const char* LOG_OPEN_LINES[] = {
@@ -529,6 +541,25 @@ static const DetLines DET_LINES[] = {
     { "Ring cam spotted. Smile for Amazon.", "Someone's doorbell is judging you." },    // RING
 };
 static const uint8_t DET_LINES_N = sizeof(DET_LINES) / sizeof(DET_LINES[0]);
+
+// RU parallel (display only), same order as DET_LINES above.
+static const DetLines DET_LINES_RU[] = {
+    { "Что-то рядом.",                     "Сигнал не опознан. На стрёме." },  // UNKNOWN
+    { "Флок засёк. Старший Брат машет.",   "Камера номеров. Ты в каталоге." }, // FLOCK
+    { "Рядом Axon. Веди себя прилично.",   "Нагрудная камера. Улыбнись." },    // AXON
+    { "Очки стучат. Дикие времена.",       "Чьи-то очки записывают." },        // META
+    { "Скиммер! Тут не плати.",            "Грубый синезубый прибор." },       // SKIMMER
+    { "Ворон замечен. Глаза открыты.",     "Raven рядом. Будь на стрёме." },     // RAVEN
+    { "Рядом AirTag. Надеюсь, твой.",      "Что-то кого-то отслеживает." },    // AIRTAG
+    { "Глаза в небе. Буквально.",          "Дрон вверху. Маши ему." },         // DRONE
+    { "Читалка номеров. Классика.",        "Номера видят тебя. Улыбнись." },   // ALPR
+    { "Камера засекла. Улыбнись, легенда.","Кто-то смотрит. Выгляди." },       // CAMERA
+    { "Метка Samsung. Кто-то метит.",      "Galaxy SmartTag рядом. Хм." },     // SAMSUNG_TAG
+    { "Сеть слежки Google машет.",         "Find My? Это я нашёл." },          // GOOGLE_TAG
+    { "Метка Tile. Надеюсь, друг.",        "Кроха кого-то отслеживает." },     // TILE
+    { "Звонок Ring. Улыбнись Амазону.",    "Чей-то звонок тебя судит." },      // RING
+};
+static_assert(sizeof(DET_LINES_RU) / sizeof(DET_LINES_RU[0]) == DET_LINES_N, "DET_LINES_RU mirrors DET_LINES");
 
 // Lifetime-detection-count thresholds Squachy calls out by name. Bigger
 // than any of these and he just keeps quiet about the exact number.
@@ -1131,10 +1162,24 @@ static const char* const NICKNAMES[] = {
 };
 static const uint8_t NICKNAMES_N = sizeof(NICKNAMES) / sizeof(NICKNAMES[0]);
 
+static const char* const NICKNAMES_RU[] = {
+    "СКВАЧИ", "БИГСИ", "ШЁПОТ", "ТОПОТ", "ТЕНЬ",
+    "СЛЕДОПЫТ", "КРОХА", "ЛЕСНОЙ", "ЙЕТИ", "ДЕРЗКИЙ",
+};
+static_assert(sizeof(NICKNAMES_RU) / sizeof(NICKNAMES_RU[0]) == NICKNAMES_N, "NICKNAMES_RU mirrors NICKNAMES");
+// The air name, never translated: an advert is bytes on a radio, not text on
+// a screen. (CYD's nickname() is the display path; nickOnAir keeps EN.)
+static const char* nickOnAir(uint8_t idx) { return NICKNAMES[idx % NICKNAMES_N]; }
+static const char* nickShown(uint8_t idx) {
+    const uint8_t i = idx % ((uint8_t)(sizeof(NICKNAMES_RU) / sizeof(NICKNAMES_RU[0])));
+    return Settings::lang() == 1 ? NICKNAMES_RU[i] : NICKNAMES[idx % NICKNAMES_N];
+}
+
 // Shades lens tint options — unlockedShadeCount() below gates how many
 // of these cycleShadesColor() can actually reach, based on pet count.
 static const char* const SHADE_NAMES[] = { "CYAN", "PINK", "GREEN", "PURPLE" };
 static const uint8_t SHADE_NAMES_N = sizeof(SHADE_NAMES) / sizeof(SHADE_NAMES[0]);
+static const char* const SHADE_RU[] = { "ГОЛУБЫЕ", "РОЗОВЫЕ", "ЗЕЛЁНЫЕ", "ФИОЛЕТ" };
 
 static uint8_t unlockedShadeCount() {
     if (s_petCount >= 50) return 4;
@@ -1441,6 +1486,25 @@ static_assert(sizeof(BG_LINES) / sizeof(BG_LINES[0]) == Settings::BACKGROUND_COU
               "a row count mismatch here means some background is silently reading "
               "another one's lines (see the incident this assert was added after).");
 
+// RU parallel (display only), same rows/order as BG_LINES above.
+static const char* BG_LINES_RU[][3] = {
+    /* DIGITAL   */ { "Опять цифровой дождь. По-хакерски.", "Падающий код, бурая шерсть.", "Прочитал бы, да лень." },
+    /* STARFIELD */ { "Звёзды. Космически.", "Где-то там криптид покрупнее.", "Космос - тот же лес, темнее." },
+    /* TOASTERS  */ { "Летающие тостеры. Классика.", "Столько тостов в небе не надо.", "Сегодня вайб After Dark." },
+    /* AQUARIUM  */ { "Аквариум. Дзен.", "Рыбы без конспирации. Новички.", "Аквариум завёл бы, да камер стесняюсь." },
+    /* TERMINAL  */ { "Терминал. Мой темп.", "Зелёный текст, бурая шерсть.", "Выглядит официально. Вайбы, в основном." },
+    /* FIREFLIES */ { "Светлячки сегодня. Красота.", "Огоньки, атмосфера.", "Они не следят. Проверял." },
+    /* FIRE      */ { "Огонь на фоне. Уютно.", "Тепло, без пожарных.", "Ничего не горит. Наверное." },
+    /* SNOWFALL  */ { "Опять снег. Лапам сцепление.", "Погода для таинственных следов.", "Холодно. Я к такому готов." },
+    /* SPECTRUM  */ { "Спектр живой. Вот это дело.", "Это настоящие сигналы. Круто, да?", "Слушаю эфир. Очень в стиле." },
+    /* TUNNEL    */ { "Туннель. Ретрофутуризм.", "Будто едем куда-то. Нет.", "Вайбы sci-fi 80-х." },
+    /* SYNTHWAVE */ { "Закат не садится. Проверял.", "Сетка бесконечна. Как и путь.", "Глянь на отражение. Водичка-то что." },
+    /* BLACK     */ { "Пусто. Мне норм.", "Мы и темнота. Норм.", "Фаза минимализма. Бывает." },
+    /* ALLEY     */ { "Дождевой переулок. Кошка тут первая.", "Кошка видела виды. Уважение.", "Влезает - сидится. Про меня." },
+};
+static_assert(sizeof(BG_LINES_RU) / sizeof(BG_LINES_RU[0]) == Settings::BACKGROUND_COUNT,
+              "BG_LINES_RU must have exactly one row per Settings::Background value");
+
 // ---- unlock hints -----------------------------------------------------------
 // Every hidden unlock lives in a background, and the point of them is that
 // people FIND them -- so on the right background, while it is still locked,
@@ -1560,7 +1624,7 @@ static const char* pickBackgroundLine() {
         if (said < 255) s_hintSaid[e]++;
         return HINTS[e][lvl];
     }
-    return BG_LINES[idx][random(0, 3)];
+    return isRU() ? BG_LINES_RU[idx][random(0, 3)] : BG_LINES[idx][random(0, 3)];
 }
 
 // All of this module's persisted fields share one NVS namespace and
@@ -1682,7 +1746,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                 if (dt == s_prevType && now - s_prevAt < 30000u && rssi >= s_prevRssi + 6) {
                     if (s_backSteps < 3) s_backSteps++;
                     s_backAt = now;
-                    say(pick(BACK_LINES, 4), MIN_BUBBLE_MS);
+                    say(pickL(BACK_LINES, BACK_LINES_RU, 4), MIN_BUBBLE_MS);
                 }
                 s_prevRssi = rssi;
                 s_prevType = dt;
@@ -1756,39 +1820,40 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                          "Detection #%lu! Milestone.", (unsigned long)hit);
                 say(s_milestoneBuf, 5500);
             } else if (newRegular && regular) {
-                snprintf(ctxBuf, sizeof ctxBuf, pick(NEW_REGULAR_LINES, 3), regular);
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(NEW_REGULAR_LINES, NEW_REGULAR_LINES_RU, 3), regular);
                 say(ctxBuf, 5500);
             } else if (s_runN == 3 || s_runN == 5 || s_runN == 10) {
-                const char* tmpl = s_runN == 3 ? pick(RUN3_LINES, 2) : s_runN == 5 ? pick(RUN5_LINES, 2) : RUN10_LINES[0];
+                const char* tmpl = s_runN == 3 ? pickL(RUN3_LINES, RUN3_LINES_RU, 2) : s_runN == 5 ? pickL(RUN5_LINES, RUN5_LINES_RU, 2) : RUN10_LINES[0];
                 snprintf(ctxBuf, sizeof ctxBuf, tmpl, detectionTypeName(dt), detectionTypeName(dt));
                 say(ctxBuf, 5500);
             } else if (newClosest && random(0, 3) != 0) {
-                snprintf(ctxBuf, sizeof ctxBuf, pick(CLOSEST_LINES, 3), detectionTypeName(dt));
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(CLOSEST_LINES, CLOSEST_LINES_RU, 3), detectionTypeName(dt));
                 say(ctxBuf, 5500);
             } else if (regular && random(0, 3) != 0) {
-                snprintf(ctxBuf, sizeof ctxBuf, pick(REGULAR_LINES, 6), regular, regular);
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(REGULAR_LINES, REGULAR_LINES_RU, 6), regular, regular);
                 say(ctxBuf, 5000);
             } else if (nemesisHit && random(0, 2) == 0) {
-                snprintf(ctxBuf, sizeof ctxBuf, pick(NEMESIS_LINES, 5), detectionTypeName(dt), detectionTypeName(dt));
+                snprintf(ctxBuf, sizeof ctxBuf, pickL(NEMESIS_LINES, NEMESIS_LINES_RU, 5), detectionTypeName(dt), detectionTypeName(dt));
                 say(ctxBuf, 5000);
             } else if (hitCount >= 8) {
                 // A device that's matched this many times isn't a
                 // one-off ping — that's a real pattern worth calling
                 // out plainly, every time (no dice roll), since it's
                 // the more actionable signal.
-                say(pick(PERSISTENT_LINES, 4), 5500);
+                say(pickL(PERSISTENT_LINES, PERSISTENT_LINES_RU, 4), 5500);
             } else if (hitCount >= 3 && random(0, 2) == 0) {
                 // A lighter "I recognize this one" tier — rolled, not
                 // guaranteed, so a device that legitimately racks up
                 // repeats doesn't say the same thing every single time.
-                say(pick(SEEN_BEFORE_LINES, 4), 5000);
+                say(pickL(SEEN_BEFORE_LINES, SEEN_BEFORE_LINES_RU, 4), 5000);
             } else {
                 uint8_t idx = (uint8_t)dt;
                 if (idx >= DET_LINES_N) idx = 0;
-                const char* base = random(0, 2) ? DET_LINES[idx].a : DET_LINES[idx].b;
+                const char* base = isRU() ? (random(0, 2) ? DET_LINES_RU[idx].a : DET_LINES_RU[idx].b)
+                                        : (random(0, 2) ? DET_LINES[idx].a : DET_LINES[idx].b);
                 static char oath[96];
                 if (random(0, 3) == 0) {
-                    snprintf(oath, sizeof oath, pick(OATH_LINES, OATH_LINES_N), detectionTypeName(dt));
+                    snprintf(oath, sizeof oath, pickL(OATH_LINES, OATH_LINES_RU, OATH_LINES_N), detectionTypeName(dt));
                     base = oath;
                 }
                 // High confidence hits get the line straight — no need
@@ -1814,15 +1879,15 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             opens[oi] = now; oi = (uint8_t)((oi + 1) % 5);
             bool five = true;
             for (uint8_t i = 0; i < 5; i++) if (!opens[i] || now - opens[i] > 60000u) five = false;
-            if (five) { say(pick(CHECKING_LINES, 3), MIN_BUBBLE_MS); memset(opens, 0, sizeof opens); }
-            else      say(pick(LOG_OPEN_LINES, 2), MIN_BUBBLE_MS);
+            if (five) { say(pickL(CHECKING_LINES, CHECKING_LINES_RU, 3), MIN_BUBBLE_MS); memset(opens, 0, sizeof opens); }
+            else      say(pickL(LOG_OPEN_LINES, LOG_OPEN_LINES_RU, 2), MIN_BUBBLE_MS);
             break;
         }
         case Event::LOG_CLEARED:
-            say(pick(LOG_CLEAR_LINES, LOG_CLEAR_N), MIN_BUBBLE_MS);
+            say(pickL(LOG_CLEAR_LINES, LOG_CLEAR_LINES_RU, LOG_CLEAR_N), MIN_BUBBLE_MS);
             break;
         case Event::ROTATED:
-            say(pick(ROTATE_LINES, 3), MIN_BUBBLE_MS);
+            say(pickL(ROTATE_LINES, ROTATE_LINES_RU, 3), MIN_BUBBLE_MS);
             break;
         case Event::BOOTED:
             s_lastTouchAt = now;
@@ -1836,7 +1901,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             if (!s_petPrefs.getBool("onboarded", false)) {
                 startOnboardingInternal();
             } else {
-                say(pick(BOOT_LINES, 2), MIN_BUBBLE_MS);
+                say(pickL(BOOT_LINES, BOOT_LINES_RU, 2), MIN_BUBBLE_MS);
             }
             break;
         case Event::PETTED: {
@@ -1876,17 +1941,17 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                 mood = Mood::IDLE;
                 s_leanStart = now;
                 s_leanDir   = 0;
-                say(pick(TICKLE_HEAD_LINES, 3), MIN_BUBBLE_MS);
+                say(pickL(TICKLE_HEAD_LINES, TICKLE_HEAD_LINES_RU, 3), MIN_BUBBLE_MS);
             } else if (s_tapZone == 2 && random(0, 2) == 0) {
                 // The belly: a giggle, which is a faster, smaller bounce.
                 moodUntil = now + tempo(1600);
-                say(pick(TICKLE_BELLY_LINES, 3), MIN_BUBBLE_MS);
+                say(pickL(TICKLE_BELLY_LINES, TICKLE_BELLY_LINES_RU, 3), MIN_BUBBLE_MS);
             } else if (s_tapZone == 3 && random(0, 2) == 0) {
                 // The feet: one big hop, and an objection.
                 moodUntil = now + tempo(700);
-                say(pick(TICKLE_FEET_LINES, 3), MIN_BUBBLE_MS);
+                say(pickL(TICKLE_FEET_LINES, TICKLE_FEET_LINES_RU, 3), MIN_BUBBLE_MS);
             } else {
-                say(pick(PET_LINES, 20), MIN_BUBBLE_MS);
+                say(pickL(PET_LINES, PET_LINES_RU, 20), MIN_BUBBLE_MS);
             }
             s_tapZone = 0;
             break;
@@ -1897,7 +1962,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             moodUntil = now + tempo(1500);
             s_petFxStart = now;
             s_petFxUntil = now + 2600;
-            say(th3Wearing() ? "There is no spoon." : pick(HELD_LINES, 6), MIN_BUBBLE_MS);
+            say(th3Wearing() ? "There is no spoon." : pickL(HELD_LINES, HELD_LINES_RU, 6), MIN_BUBBLE_MS);
             break;
         }
         case Event::PETTING: {
@@ -1909,7 +1974,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             static uint32_t lastLineAt = 0;
             if (now - lastLineAt > 2000) {
                 lastLineAt = now;
-                say(pick(PETTING_LINES, 6), MIN_BUBBLE_MS);
+                say(pickL(PETTING_LINES, PETTING_LINES_RU, 6), MIN_BUBBLE_MS);
             }
             break;
         }
@@ -1989,7 +2054,7 @@ static void launch(float vx, float vy, uint32_t now) {
     lastInteraction = now;
     mood = Mood::SHOCKED;
     moodUntil = now + 1600;
-    say(pick(THROW_LINES, 5), MIN_BUBBLE_MS);
+    say(pickL(THROW_LINES, THROW_LINES_RU, 5), MIN_BUBBLE_MS);
     Sound::play(Sound::Id::THROW);
 }
 
@@ -2038,7 +2103,7 @@ void toasterNear(int x, int y) {
     s_duckCooldown = now + 30000;
     // A detection outranks a kitchen appliance, so a startle keeps the
     // floor. He still ducks either way; he just does not comment on it.
-    if (mood != Mood::SHOCKED) say(pick(DUCK_LINES, 5), 3000);
+    if (mood != Mood::SHOCKED) say(pickL(DUCK_LINES, DUCK_LINES_RU, 5), 3000);
 }
 
 void setTempo(uint8_t pct) {
@@ -2131,7 +2196,7 @@ void flick(int8_t dir) {
     lastInteraction = s_flickStart;
     mood = Mood::IDLE;
     moodUntil = 0;
-    say(pick(FLICK_LINES, 4), MIN_BUBBLE_MS);
+    say(pickL(FLICK_LINES, FLICK_LINES_RU, 4), MIN_BUBBLE_MS);
 }
 
 // ---- Drawing ----
@@ -2508,7 +2573,7 @@ static void advanceOnboarding() {
         finishOnboarding();
         return;
     }
-    bubbleText  = ONBOARD_LINES[s_onboardStep];
+    bubbleText  = isRU() ? ONBOARD_LINES_RU[s_onboardStep] : ONBOARD_LINES[s_onboardStep];
     bubbleUntil = millis() + ONBOARD_STEP_MS;
 }
 
@@ -2517,7 +2582,7 @@ static void startOnboardingInternal() {
     s_onboardActive = true;
     s_onboardStep   = 0;
     mood            = Mood::IDLE;
-    bubbleText      = ONBOARD_LINES[0];
+    bubbleText      = isRU() ? ONBOARD_LINES_RU[0] : ONBOARD_LINES[0];
     bubbleUntil     = millis() + ONBOARD_STEP_MS;
 }
 
@@ -2564,7 +2629,7 @@ const char* nickname() {
     if (s_customName[0]) return s_customName;
 #endif
     ensurePrefsLoaded();
-    return NICKNAMES[s_nickIdx % NICKNAMES_N];
+    return nickShown(s_nickIdx);
 }
 
 void cycleNickname() {
@@ -2575,7 +2640,7 @@ void cycleNickname() {
 
 const char* shadesColorName() {
     ensurePrefsLoaded();
-    return SHADE_NAMES[s_shadeIdx % SHADE_NAMES_N];
+    return Theme::tr(SHADE_NAMES[s_shadeIdx % SHADE_NAMES_N], SHADE_RU[s_shadeIdx % SHADE_NAMES_N]);
 }
 
 void cycleShadesColor() {
@@ -2726,18 +2791,18 @@ static const char* const WEEKEND_LINES[] = {
 
 static const char* pickTimeLine() {
     const uint8_t wd = Clock::weekday();
-    if (Clock::weekend() && random(0, 4) == 0)  return pick(WEEKEND_LINES, 3);
-    if (wd == 1 && random(0, 4) == 0)           return pick(MONDAY_LINES, 2);
-    if (wd == 5 && random(0, 4) == 0)           return pick(FRIDAY_LINES, 2);
+    if (Clock::weekend() && random(0, 4) == 0)  return pickL(WEEKEND_LINES, WEEKEND_LINES_RU, 3);
+    if (wd == 1 && random(0, 4) == 0)           return pickL(MONDAY_LINES, MONDAY_LINES_RU, 2);
+    if (wd == 5 && random(0, 4) == 0)           return pickL(FRIDAY_LINES, FRIDAY_LINES_RU, 2);
     const uint8_t h = Clock::hour();
-    if (h < 5)   return pick(LATE_LINES, 4);
-    if (h < 8)   return pick(EARLY_LINES, 4);
-    if (h < 11)  return pick(MORNING_LINES, 4);
-    if (h < 14)  return pick(LUNCH_LINES, 4);
-    if (h < 17)  return pick(SLUMP_LINES, 4);
-    if (h < 21)  return pick(EVENING_LINES, 4);
-    if (h < 23)  return pick(NIGHT_LINES, 4);
-    return pick(LATE_LINES, 4);
+    if (h < 5)   return pickL(LATE_LINES, LATE_LINES_RU, 4);
+    if (h < 8)   return pickL(EARLY_LINES, EARLY_LINES_RU, 4);
+    if (h < 11)  return pickL(MORNING_LINES, MORNING_LINES_RU, 4);
+    if (h < 14)  return pickL(LUNCH_LINES, LUNCH_LINES_RU, 4);
+    if (h < 17)  return pickL(SLUMP_LINES, SLUMP_LINES_RU, 4);
+    if (h < 21)  return pickL(EVENING_LINES, EVENING_LINES_RU, 4);
+    if (h < 23)  return pickL(NIGHT_LINES, NIGHT_LINES_RU, 4);
+    return pickL(LATE_LINES, LATE_LINES_RU, 4);
 }
 
 // The days that count, and what he says on them. Said once each, ever: the
@@ -3933,13 +3998,13 @@ const char* visitHangTopper(uint32_t seed) {
 uint32_t visitReaction(VisitMoment m) {
     switch (m) {
         case VisitMoment::MEET:
-            return visitSay(pick(MEET_HOST_LINES, POOL_N(MEET_HOST_LINES)));
+            return visitSay(pickL(MEET_HOST_LINES, MEET_HOST_LINES_RU, POOL_N(MEET_HOST_LINES)));
         case VisitMoment::HANGOUT:
             // Not reachable -- the hangout goes through the paired table
             // above. Kept total rather than falling off the end.
             return visitHangHost((uint32_t)random(0, HANG_EXCHANGES_N));
         default:
-            return visitSay(pick(PART_HOST_LINES, POOL_N(PART_HOST_LINES)));
+            return visitSay(pickL(PART_HOST_LINES, PART_HOST_LINES_RU, POOL_N(PART_HOST_LINES)));
     }
 }
 
@@ -4019,6 +4084,26 @@ static const char* const GOB_PART_HOST[] = {
     "Come back with loot!",
     "Safe travels, little buddy.",
 };
+static const char* const GOB_PART_LINES_RU[] = {
+    "В нору! За добычей!",
+    "Считаю пакеты. Пока!",
+    "Ушёл. Блести дальше.",
+};
+static const char* const GOB_MEET_HOST_RU[] = {
+    "Гоблин?! В МОЁМ лесу?",
+    "Привет, малыш!",
+    "Гоблин-разведчик! Здравствуй!",
+    "Ого. Уши - супер.",
+};
+static const char* const GOB_PART_HOST_RU[] = {
+    "Пока, гоблин!",
+    "Возвращайся с трофеями!",
+    "Счастливого пути, малыш.",
+};
+static_assert(sizeof(GOB_PART_LINES_RU) / sizeof(GOB_PART_LINES_RU[0]) == sizeof(GOB_PART_LINES) / sizeof(GOB_PART_LINES[0]), "GOB_PART_LINES_RU mirrors");
+static_assert(sizeof(GOB_MEET_HOST_RU) / sizeof(GOB_MEET_HOST_RU[0]) == sizeof(GOB_MEET_HOST) / sizeof(GOB_MEET_HOST[0]), "GOB_MEET_HOST_RU mirrors");
+static_assert(sizeof(GOB_PART_HOST_RU) / sizeof(GOB_PART_HOST_RU[0]) == sizeof(GOB_PART_HOST) / sizeof(GOB_PART_HOST[0]), "GOB_PART_HOST_RU mirrors");
+
 struct GobExchange { const char* host; const char* guest; };
 static const GobExchange GOB_HANG[] = {
     { "Find anything good today?",  "Three routers and a sock." },
@@ -4050,14 +4135,14 @@ const char* goblinGuestLine(VisitMoment m, uint32_t seed) {
         case VisitMoment::HANGOUT:
             return goblinHangGuest(seed);
         default:
-            return GOB_PART_LINES[seed % POOL_N(GOB_PART_LINES)];
+            return isRU() ? GOB_PART_LINES_RU[seed % POOL_N(GOB_PART_LINES_RU)] : GOB_PART_LINES[seed % POOL_N(GOB_PART_LINES)];
     }
 }
 
 uint32_t goblinReaction(VisitMoment m, uint32_t seed) {
-    if (m == VisitMoment::MEET) return visitSay(GOB_MEET_HOST[seed % POOL_N(GOB_MEET_HOST)]);
+    if (m == VisitMoment::MEET) return visitSay(isRU() ? GOB_MEET_HOST_RU[seed % POOL_N(GOB_MEET_HOST_RU)] : GOB_MEET_HOST[seed % POOL_N(GOB_MEET_HOST)]);
     if (m == VisitMoment::HANGOUT) return goblinHangHost(seed);
-    return visitSay(GOB_PART_HOST[seed % POOL_N(GOB_PART_HOST)]);
+    return visitSay(isRU() ? GOB_PART_HOST_RU[seed % POOL_N(GOB_PART_HOST_RU)] : GOB_PART_HOST[seed % POOL_N(GOB_PART_HOST)]);
 }
 
 // The sack question only makes sense when he is carrying one.
@@ -4112,17 +4197,17 @@ void scanReaction(ScanMoment moment, uint8_t count) {
             // Mood still reacts (visual feedback that something was
             // found); only the bubble text is held back so it can't
             // cut the hint off early.
-            if (now >= s_scanHintUntil) say(pick(SCAN_HIT_LINES, 3), 2200);
+            if (now >= s_scanHintUntil) say(pickL(SCAN_HIT_LINES, SCAN_HIT_LINES_RU, 3), 2200);
             break;
         case ScanMoment::DONE_EMPTY:
             mood = Mood::SLEEPY;
             moodUntil = now + tempo(2000);
-            if (now >= s_scanHintUntil) say(pick(SCAN_EMPTY_LINES, 3), 4000);
+            if (now >= s_scanHintUntil) say(pickL(SCAN_EMPTY_LINES, SCAN_EMPTY_LINES_RU, 3), 4000);
             break;
         case ScanMoment::DONE_FOUND:
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(2000);
-            if (now >= s_scanHintUntil) say(pick(SCAN_FOUND_LINES, 3), 4500);
+            if (now >= s_scanHintUntil) say(pickL(SCAN_FOUND_LINES, SCAN_FOUND_LINES_RU, 3), 4500);
             // "A lot" flourish -- same rare party-confetti mechanism
             // milestone detections and the outfit-unlock easter egg
             // use (see unlockAllOutfits() above), not a separate
@@ -4157,12 +4242,12 @@ void huntReaction(HuntMoment moment) {
             s_reactType = DetectionType::UNKNOWN;
             mood = Mood::SHOCKED;
             moodUntil = now + tempo(700);
-            if (now >= s_huntHintUntil) say(pick(HUNT_FIRST_SIGNAL_LINES, 3), 2200);
+            if (now >= s_huntHintUntil) say(pickL(HUNT_FIRST_SIGNAL_LINES, HUNT_FIRST_SIGNAL_LINES_RU, 3), 2200);
             break;
         case HuntMoment::WARMER:
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(800);
-            if (now >= s_huntHintUntil) say(pick(HUNT_WARMER_LINES, 4), 2200);
+            if (now >= s_huntHintUntil) say(pickL(HUNT_WARMER_LINES, HUNT_WARMER_LINES_RU, 4), 2200);
             break;
         case HuntMoment::COLDER:
             // Borrows LOOK_AROUND (normally a tracker's "something's
@@ -4172,7 +4257,7 @@ void huntReaction(HuntMoment moment) {
             s_reactType = DetectionType::AIRTAG;
             mood = Mood::SHOCKED;
             moodUntil = now + tempo(900);
-            if (now >= s_huntHintUntil) say(pick(HUNT_COLDER_LINES, 4), 2200);
+            if (now >= s_huntHintUntil) say(pickL(HUNT_COLDER_LINES, HUNT_COLDER_LINES_RU, 4), 2200);
             break;
         case HuntMoment::HOT:
             // BOUNCE, not SHOCKED -- matches the same "found something
@@ -4180,7 +4265,7 @@ void huntReaction(HuntMoment moment) {
             // uses, rather than an alarmed startle.
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(1500);
-            if (now >= s_huntHintUntil) say(pick(HUNT_HOT_LINES, 3), 3500);
+            if (now >= s_huntHintUntil) say(pickL(HUNT_HOT_LINES, HUNT_HOT_LINES_RU, 3), 3500);
             // Same rare party-confetti flourish milestone detections
             // and a big scan haul use -- a successful hunt earns it.
             s_legendary      = true;
@@ -4195,7 +4280,7 @@ void huntReaction(HuntMoment moment) {
         case HuntMoment::STALLED:
             mood = Mood::SLEEPY;
             moodUntil = now + tempo(2000);
-            if (now >= s_huntHintUntil) say(pick(HUNT_STALLED_LINES, 3), 4000);
+            if (now >= s_huntHintUntil) say(pickL(HUNT_STALLED_LINES, HUNT_STALLED_LINES_RU, 3), 4000);
             break;
     }
 }
@@ -4203,7 +4288,7 @@ void huntReaction(HuntMoment moment) {
 void watchAlertReaction() {
     mood = Mood::SHOCKED;
     moodUntil = millis() + tempo(1200);
-    say(pick(WATCH_ALERT_LINES, 4), 3000);
+    say(pickL(WATCH_ALERT_LINES, WATCH_ALERT_LINES_RU, 4), 3000);
 }
 
 // Costume overlays (see squachy.h's Outfits section), drawn last from
@@ -8428,7 +8513,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         !s_visiting &&                      // he is in the middle of a chat
 #endif
         now >= s_nextWatchAt && now >= bubbleUntil) {
-        say(pick(WATCHING_LINES, WATCHING_N), 4000);
+        say(pickL(WATCHING_LINES, WATCHING_LINES_RU, WATCHING_N), 4000);
         s_nextWatchAt = now + WATCH_EVERY_MS;
         // Hold the random idle roll off so the two do not stack into one
         // bubble replacing another mid-read.
@@ -8460,7 +8545,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // re-enters itself below rather than popping in and out
             // every idle cycle, but only up to NAP_DURATION_MS total.
             if (s_napStart == 0) s_napStart = now;
-            say(pick(SLEEPY_LINES, 4), 6000);
+            say(pickL(SLEEPY_LINES, SLEEPY_LINES_RU, 4), 6000);
             mood = Mood::SLEEPY;
             moodUntil = now + tempo(8000);
             nextIdleAt = now + tempo(8000);
@@ -8473,7 +8558,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // Waking up used to snap straight to a wave -- the one
             // transition in his whole state machine with no transition
             // at all. STRETCH gives it an exit.
-            say(pick(STRETCH_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(STRETCH_LINES, STRETCH_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::STRETCH;
             s_stretchStart = now;
             moodUntil = now + STRETCH_MS;
@@ -8481,7 +8566,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         } else if (random(0, 250) == 0) {
             // Rare shimmering flourish — see drawBody's fur-color swap
             // — escalated into a full rainbow-wash-and-confetti moment.
-            say(pick(PARTY_LINES, 4), 5000);
+            say(pickL(PARTY_LINES, PARTY_LINES_RU, 4), 5000);
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(2000);
             s_legendary = true;
@@ -8508,14 +8593,14 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // activity so it can only appear when there is genuinely
             // something to show -- the one flourish here that carries
             // information rather than just character.
-            say(pick(JUGGLE_LINES, 4), 3600);
+            say(pickL(JUGGLE_LINES, JUGGLE_LINES_RU, 4), 3600);
             mood = Mood::JUGGLE;
             moodUntil = now + tempo(3600);
             nextIdleAt = now + tempo(14000) + random(0, 18000);
         } else if (random(0, 7) == 0) {
             // Gum. Means nothing, which is the argument for it: every
             // other thing he does is a reaction to the radio.
-            say(pick(GUM_LINES, 4), 3000);
+            say(pickL(GUM_LINES, GUM_LINES_RU, 4), 3000);
             mood = Mood::GUM;
             s_gumStart = now;
             moodUntil = now + GUM_GROW_MS + GUM_HOLD_MS + GUM_POP_MS + 400;
@@ -8526,14 +8611,14 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // SLEEPY_AFTER_MS -- ten full minutes of being ignored --
             // before it will even start, so the pose was effectively
             // unreachable on a device anyone was actually looking at.
-            say(pick(STRETCH_LINES, 4), 3000);
+            say(pickL(STRETCH_LINES, STRETCH_LINES_RU, 4), 3000);
             mood = Mood::STRETCH;
             s_stretchStart = now;
             moodUntil = now + STRETCH_MS;
             nextIdleAt = now + tempo(12000) + random(0, 16000);
         } else if (s_lastTouchAt && !s_ignoredSaid && now - s_lastTouchAt > 86400000u) {
             s_ignoredSaid = true;
-            say(pick(IGNORED_LINES, 3), 6000);
+            say(pickL(IGNORED_LINES, IGNORED_LINES_RU, 3), 6000);
             mood = Mood::WAVE;
             moodUntil = now + tempo(1200);
             nextIdleAt = now + tempo(9000) + random(0, 13000);
@@ -8548,7 +8633,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         } else if (longIdle && random(0, 5) == 0) {
             // Nothing for a minute and a half: he sits down. His crouch pose,
             // held, with his hands on his knees; a catch stands him up.
-            say(pick(SIT_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(SIT_LINES, SIT_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::ACT;
             s_hostAct = (uint8_t)VisitPose::CROUCH;
             moodUntil = now + tempo(9000);
@@ -8557,7 +8642,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         } else if (random(0, 9) == 0) {
             // He heard something. Leans toward one side to listen, then
             // comes back -- see the LEAN block in the body maths.
-            say(pick(LEAN_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(LEAN_LINES, LEAN_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::LEAN;
             s_leanStart = now;
             s_leanDir   = random(0, 2) ? 1 : -1;
@@ -8566,7 +8651,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         } else if (random(0, 30) == 0) {
             // Trips over nothing. The double-take's stumble, with no cause and
             // no shades slip, and a look around afterwards.
-            say(pick(TRIP_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(TRIP_LINES, TRIP_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::TRIP;
             s_dtStart = now;
             s_recoilK = 0.8f;
@@ -8574,14 +8659,14 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             nextIdleAt = now + tempo(9000) + random(0, 13000);
         } else if (random(0, 8) == 0) {
             // A little dance break -- see drawBody()'s DANCE arm case.
-            say(pick(DANCE_LINES, 4), 3200);
+            say(pickL(DANCE_LINES, DANCE_LINES_RU, 4), 3200);
             mood = Mood::DANCE;
             moodUntil = now + tempo(2400);
             nextIdleAt = now + tempo(9000) + random(0, 13000);
         } else if (random(0, 6) == 0) {
             // A little wander away from center and back — see the
             // bodyCx computation below and the leg-cycle in drawBody().
-            say(pick(WALK_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(WALK_LINES, WALK_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::WALK;
             moodUntil = now + WALK_DURATION_MS;
             s_walkStart = now;
@@ -8591,7 +8676,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         } else if (random(0, 12) == 0) {
             // A brief fourth-wall wink -- see drawBody()'s Mood::WINK
             // branch for the actual pose (one shut lens + a sparkle).
-            say(pick(WINK_LINES, 4), MIN_BUBBLE_MS);
+            say(pickL(WINK_LINES, WINK_LINES_RU, 4), MIN_BUBBLE_MS);
             mood = Mood::WINK;
             moodUntil = now + tempo(1800);
             nextIdleAt = now + tempo(9000) + random(0, 13000);
@@ -8603,9 +8688,9 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // bored/encourage/idle mix the rest of the time.
             bool haveHistory = s_cachedLifetimeTotal > 0;
             if (s_activityHeat >= 50.0f && random(0, 2) == 0) {
-                say(pick(ALERT_MOOD_LINES, 4), MIN_BUBBLE_MS);
+                say(pickL(ALERT_MOOD_LINES, ALERT_MOOD_LINES_RU, 4), MIN_BUBBLE_MS);
             } else if (s_activityHeat < 15.0f && longIdle && random(0, 2) == 0) {
-                say(pick(RELAXED_MOOD_LINES, 4), MIN_BUBBLE_MS);
+                say(pickL(RELAXED_MOOD_LINES, RELAXED_MOOD_LINES_RU, 4), MIN_BUBBLE_MS);
             } else if (Clock::trusted() && random(0, 3) == 0) {
                 // The hour, the day of the week: what a clock is for.
                 say(pickTimeLine(), MIN_BUBBLE_MS);
@@ -8616,15 +8701,15 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                 // find in it -- see pickBackgroundLine().
                 say(pickBackgroundLine(), MIN_BUBBLE_MS);
             } else if (longIdle && random(0, 3) == 0) {
-                say(pick(BORED_LINES, 4), MIN_BUBBLE_MS);
+                say(pickL(BORED_LINES, BORED_LINES_RU, 4), MIN_BUBBLE_MS);
             } else if (th3Wearing() && random(0, 3) == 0) {
                 say(pick(T3_LINES, T3_LINES_N), MIN_BUBBLE_MS);
             } else if (random(0, 5) == 0) {
-                say(pick(NOIR_LINES, NOIR_LINES_N), MIN_BUBBLE_MS);
+                say(pickL(NOIR_LINES, NOIR_LINES_RU, NOIR_LINES_N), MIN_BUBBLE_MS);
             } else if (random(0, 4) == 0) {
-                say(pick(ENCOURAGE_LINES, 8), MIN_BUBBLE_MS);
+                say(pickL(ENCOURAGE_LINES, ENCOURAGE_LINES_RU, 8), MIN_BUBBLE_MS);
             } else {
-                say(pick(IDLE_LINES, 18), MIN_BUBBLE_MS);
+                say(pickL(IDLE_LINES, IDLE_LINES_RU, 18), MIN_BUBBLE_MS);
             }
             mood = random(0, 2) ? Mood::WAVE : Mood::BOUNCE;
             moodUntil = now + tempo(1200);
@@ -9025,7 +9110,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         bodyCx += (int)(sinf((float)(now - s_shakeStart) / 28.0f) * 4.0f * scale * k);
         s_headDrop += (int)(k * 2.0f * scale);
     } else if (s_shakeStart && now - s_shakeStart >= SHAKE_MS) {
-        if (advance) { s_shakeStart = 0; say(pick(SHAKE_LINES, 3), MIN_BUBBLE_MS); }
+        if (advance) { s_shakeStart = 0; say(pickL(SHAKE_LINES, SHAKE_LINES_RU, 3), MIN_BUBBLE_MS); }
     }
     // Backing away: each step is a few pixels further from centre, away from
     // whichever side he was reaching toward. Steps fade after 20 s of quiet.
@@ -9185,7 +9270,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                         moodUntil = 0;
                         static const char* const YANKED[3] = { "Worth it.", "Ow. Can't blame a guy.", "Okay. Okay. I'll sit." };
                         if (s_thYanked) say(YANKED[random(0, 3)], MIN_BUBBLE_MS);
-                        else say(hard ? pick(DIZZY_LINES, 4) : pick(LAND_LINES, 3), MIN_BUBBLE_MS);
+                        else say(hard ? pickL(DIZZY_LINES, DIZZY_LINES_RU, 4) : pickL(LAND_LINES, LAND_LINES_RU, 3), MIN_BUBBLE_MS);
                         s_thYanked = false;
                     }
                 }

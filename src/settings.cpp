@@ -32,6 +32,8 @@ static bool        s_meshDetect   = false;
 static bool        s_meshTransmit = false;
 static bool        s_meshConsent  = false;
 static bool        s_phoneQwerty  = false;
+static bool        s_phoneQwertyRu = false;
+// s_lang lives in settings.h (inline variable) so Theme::tr can read it.
 static bool        s_messagesOn   = false;
 static bool        s_meshHeadsUp  = true;
 static bool        s_msgTutor     = false;
@@ -221,6 +223,7 @@ static uint8_t  s_buzzMode     = 2;    // 0 OFF, 1 HIGH, 2 MED, 3 LOW; MED by de
 // 0 ALWAYS, 1 five seconds of thirty, 2 ten of sixty, 3 BLE always on with
 // WiFi five of thirty. Watch only; the CYDs never read it.
 static const char* const RADIO_DUTY_NAMES[] = { "ALWAYS", "5/30", "10/60", "BLE+5/30" };
+static const char* const RADIO_DUTY_RU[] = { "ВСЕГДА", "5/30", "10/60", "BLE+5/30" };
 static const uint8_t     RADIO_DUTY_N       = 4;
 #if defined(TWATCH_S3)
 // BLE+5/30: Bluetooth listens all the time, WiFi rests 25 s in every 30.
@@ -287,6 +290,7 @@ static uint8_t s_timeZone     = 10;   // UTC in Clock's table
 static bool    s_tzChosen     = false;
 static const char* const LIGHT_IDLE_NAMES[]  = { "OFF", "BREATHE", "SOLID" };
 static const char* const BANTER_NAMES[]      = { "IMPORTANT", "LESS", "NORMAL", "MORE" };
+static const char* const BANTER_RU[]         = { "ВАЖНОЕ", "РЕЖЕ", "ОБЫЧНО", "ЧАЩЕ" };
 static const float       BANTER_SCALE[]      = { 2.5f, 2.5f, 1.0f, 0.5f };
 static uint8_t s_banter = 2;   // NORMAL: what every board did before the row existed
 // BACKGROUND is stored as 10, after the fixed colours, so the indices saved
@@ -299,19 +303,19 @@ static const uint8_t LIGHT_COLOR_N = sizeof(LIGHT_COLOR_NAMES) / sizeof(LIGHT_CO
 
 const char* backgroundName(Background b) {
     switch (b) {
-        case Background::DIGITAL:    return "DIGITAL RAIN";
-        case Background::STARFIELD: return "STARFIELD";
-        case Background::TOASTERS:  return "FLYING TOASTERS";
-        case Background::AQUARIUM:  return "AQUARIUM";
-        case Background::TERMINAL:  return "TERMINAL LOG";
-        case Background::FIREFLIES: return "FIREFLIES";
-        case Background::FIRE:      return "FIRE";
-        case Background::SNOWFALL:  return "SNOWFALL";
-        case Background::SPECTRUM:  return "THE GIBSON";
-        case Background::TUNNEL:    return "WIREFRAME TUNNEL";
-        case Background::SYNTHWAVE: return "SYNTHWAVE";
-        case Background::BLACK:     return "BLACK";
-        case Background::ALLEY:     return "ALLEY CAT";
+        case Background::DIGITAL:    return Theme::tr("DIGITAL RAIN", "ЦИФРОВОЙ ДОЖДЬ");
+        case Background::STARFIELD: return Theme::tr("STARFIELD", "ЗВЁЗДЫ");
+        case Background::TOASTERS:  return Theme::tr("FLYING TOASTERS", "ТОСТЕРЫ");
+        case Background::AQUARIUM:  return Theme::tr("AQUARIUM", "АКВАРИУМ");
+        case Background::TERMINAL:  return Theme::tr("TERMINAL LOG", "ТЕРМИНАЛ");
+        case Background::FIREFLIES: return Theme::tr("FIREFLIES", "СВЕТЛЯЧКИ");
+        case Background::FIRE:      return Theme::tr("FIRE", "ОГОНЬ");
+        case Background::SNOWFALL:  return Theme::tr("SNOWFALL", "СНЕГ");
+        case Background::SPECTRUM:  return Theme::tr("THE GIBSON", "ГИБСОН");
+        case Background::TUNNEL:    return Theme::tr("WIREFRAME TUNNEL", "ТУННЕЛЬ");
+        case Background::SYNTHWAVE: return Theme::tr("SYNTHWAVE", "СИНТВЕЙВ");
+        case Background::BLACK:     return Theme::tr("BLACK", "ЧЁРНЫЙ");
+        case Background::ALLEY:     return Theme::tr("ALLEY CAT", "ДВОРОВЫЙ КОТ");
         default:                    return "?";
     }
 }
@@ -344,7 +348,7 @@ bool     buzz()             { return s_buzzMode != 0; }
 // or WATCH in settings) picks the mode; neither turns the saver on.
 uint8_t  radioDuty()        { return s_powerSaver ? s_radioDutyIx : 0; }
 uint8_t  radioDutyRaw()     { return s_radioDutyIx; }
-const char* radioDutyName(uint8_t ix) { return RADIO_DUTY_NAMES[ix < RADIO_DUTY_N ? ix : 0]; }
+const char* radioDutyName(uint8_t ix) { const uint8_t i = ix < RADIO_DUTY_N ? ix : 0; return Theme::tr(RADIO_DUTY_NAMES[i], RADIO_DUTY_RU[i]); }
 void cycleRadioDuty() {
     s_radioDutyIx = (uint8_t)((s_radioDutyIx + 1) % RADIO_DUTY_N);
     s_prefs.putUChar("pwrRadio", s_radioDutyIx);
@@ -400,8 +404,10 @@ void cycleCpuMhz() {
 
 uint8_t buzzStrength() { return s_buzzMode == 0 ? 0 : (uint8_t)(3 - s_buzzMode); }
 const char* buzzModeName() {
-    static const char* const N[] = { "OFF", "HIGH", "MED", "LOW" };
-    return N[s_buzzMode < 4 ? s_buzzMode : 2];
+    static const char* const EN[] = { "OFF", "HIGH", "MED", "LOW" };
+    static const char* const RU[] = { "ВЫКЛ", "СИЛЬН", "СРЕД", "СЛАБ" };
+    const uint8_t i = s_buzzMode < 4 ? s_buzzMode : 2;
+    return Theme::tr(EN[i], RU[i]);
 }
 void cycleBuzz() {
     s_buzzMode = (uint8_t)((s_buzzMode + 1) % 4);
@@ -459,8 +465,10 @@ bool buzzerOn()     { return s_buzzer; }
 void toggleBuzzer() { s_buzzer = !s_buzzer; s_prefs.putBool("buzzer", s_buzzer); }
 uint8_t soundMode() { return s_soundMode; }
 const char* soundModeName() {
-    static const char* const N[] = { "OFF", "ALERTS", "ALL" };
-    return N[s_soundMode < 3 ? s_soundMode : 0];
+    static const char* const EN[] = { "OFF", "ALERTS", "ALL" };
+    static const char* const RU[] = { "ВЫКЛ", "ТРЕВОГИ", "ВСЁ" };
+    const uint8_t i = s_soundMode < 3 ? s_soundMode : 0;
+    return Theme::tr(EN[i], RU[i]);
 }
 void cycleSoundMode() { s_soundMode = (uint8_t)((s_soundMode + 1) % 3); s_prefs.putUChar("sndMode", s_soundMode); }
 uint8_t soundVolume() { return s_soundVol; }
@@ -485,8 +493,9 @@ void cycleLoraListen() {
 }
 void setLoraListen(uint8_t v) { s_loraListen = v > 4 ? 3 : v; s_prefs.putUChar("loraLstn", s_loraListen); }
 const char* loraListenName() {
-    static const char* const N[5] = { "OFF", "MESHTASTIC", "MESHCORE", "BOTH", "LORAWAN" };
-    return N[s_loraListen <= 4 ? s_loraListen : 3];
+    static const char* const EN[5] = { "OFF", "MESHTASTIC", "MESHCORE", "BOTH", "LORAWAN" };
+    static const char* const RU[5] = { "ВЫКЛ", "MESHTASTIC", "MESHCORE", "ОБА", "LORAWAN" };
+    return Theme::tr(EN[s_loraListen <= 4 ? s_loraListen : 3], RU[s_loraListen <= 4 ? s_loraListen : 3]);
 }
 uint8_t loraTxDbm() {
 #if defined(WIO_TRACKER_L2_PRO)
@@ -499,18 +508,7 @@ void cycleLoraTx() {
     s_loraTx = current == 0 ? 10 : current == 10 ? 20 : current == 20 ? 22 : 0;
     s_prefs.putUChar("loraTx", s_loraTx);
 }
-const char* loraTxName() {
-    const uint8_t dbm = loraTxDbm();
-    switch (dbm) {
-        case 0: return "OFF";
-        case 10: return "10 dBm";
-#if defined(WIO_TRACKER_L2_PRO)
-        case 14: return "14 dBm";
-#endif
-        case 20: return "20 dBm";
-        default: return "22 dBm";
-    }
-}
+const char* loraTxName() { return s_loraTx == 0 ? Theme::tr("OFF", "ВЫКЛ") : s_loraTx == 10 ? "10 dBm" : s_loraTx == 20 ? "20 dBm" : "22 dBm"; }
 uint8_t loraRegion() { return s_loraRegion; }
 void setLoraRegion(uint8_t r) { s_loraRegion = r > 3 ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }   // 0 AUTO, 1 EU, 2 US, 3 AU
 uint8_t loraFocus() { return s_loraFocus; }
@@ -671,6 +669,13 @@ void load() {
     s_meshTransmit = s_prefs.getBool("meshtx", false);
     s_meshConsent  = s_prefs.getBool("meshok", false);
     s_phoneQwerty  = s_prefs.getBool("qwerty", false);
+#if defined(POTS_LANG_RU) && POTS_LANG_RU
+    s_lang = s_prefs.getUChar("lang", 1);
+#else
+    s_lang = s_prefs.getUChar("lang", 0);
+#endif
+    if (s_lang > 1) s_lang = 0;
+    s_phoneQwertyRu = s_prefs.getBool("qwertyru", s_lang == 1);
     s_messagesOn   = s_prefs.getBool("msgon", false);
     s_meshHeadsUp  = s_prefs.getBool("headsup", true);
     s_msgTutor     = s_prefs.getBool("msgtut", false);
@@ -914,10 +919,15 @@ static void stepDeskBackground(int dir) {
     s_prefs.putUChar("deskBg", s_deskBg);
 }
 uint8_t     clockFont()         { return s_clockFont; }
-const char* clockFontName()     { return s_clockFont ? "BANGERS" : "DIGITAL"; }
+const char* clockFontName()     { static const char* const EN[2] = { "DIGITAL", "BANGERS" };
+                                  static const char* const RU[2] = { "ЦИФРЫ", "БАНГЕРС" };
+                                  const uint8_t i = s_clockFont < 2 ? s_clockFont : 0;
+                                  return Theme::tr(EN[i], RU[i]); }
 void        cycleClockFont()    { s_clockFont = (uint8_t)((s_clockFont + 1) % 2); s_prefs.putUChar("clkfont", s_clockFont); }
 uint8_t     clockSize()         { return s_clockSize; }
-const char* clockSizeName()     { static const char* const N[4] = { "SMALL", "MEDIUM", "LARGE", "X-LARGE" }; return N[s_clockSize]; }
+const char* clockSizeName()     { static const char* const EN[4] = { "SMALL", "MEDIUM", "LARGE", "X-LARGE" };
+                                  static const char* const RU[4] = { "МАЛЫЙ", "СРЕДНИЙ", "КРУПНЫЙ", "ОЧ. КРУПНЫЙ" };
+                                  return Theme::tr(EN[s_clockSize], RU[s_clockSize]); }
 void        cycleClockSize()    { s_clockSize = (uint8_t)((s_clockSize + 1) % 4); s_prefs.putUChar("clksize", s_clockSize); }
 bool        deskAlertBig()      { return s_deskAlertBig; }
 bool        deskAlertFull()     { return s_deskAlertFull; }
@@ -929,11 +939,12 @@ void        cycleDeskAlert() {
     s_prefs.putBool("dskafull", s_deskAlertFull);
     s_prefs.putBool("dskabig", s_deskAlertBig);
 }
-const char* deskAlertName() { return s_deskAlertFull ? "FULL SCREEN" : s_deskAlertBig ? "BIG CARD" : "CARD"; }
+const char* deskAlertName() { return s_deskAlertFull ? Theme::tr("FULL SCREEN", "НА ВЕСЬ ЭКРАН") : s_deskAlertBig ? Theme::tr("BIG CARD", "БОЛЬШАЯ") : Theme::tr("CARD", "КАРТОЧКА"); }
 uint8_t     clockBackdrop()     { return s_clockBackdrop; }
 const char* clockBackdropName() {
-    static const char* const N[CLOCK_BG_N] = { "PLAIN", "RAIN", "SNOW", "TOASTERS", "FIRE", "STARFIELD", "FIREFLIES" };
-    return N[s_clockBackdrop];
+    static const char* const EN[CLOCK_BG_N] = { "PLAIN", "RAIN", "SNOW", "TOASTERS", "FIRE", "STARFIELD", "FIREFLIES" };
+    static const char* const RU[CLOCK_BG_N] = { "ПРОСТОЙ", "ДОЖДЬ", "СНЕГ", "ТОСТЕРЫ", "ОГОНЬ", "ЗВЁЗДЫ", "СВЕТЛЯЧКИ" };
+    return Theme::tr(EN[s_clockBackdrop], RU[s_clockBackdrop]);
 }
 void        cycleClockBackdrop() { s_clockBackdrop = (uint8_t)((s_clockBackdrop + 1) % CLOCK_BG_N); s_prefs.putUChar("clkbg", s_clockBackdrop); }
 void        cyclePrevClockBackdrop() { s_clockBackdrop = (uint8_t)((s_clockBackdrop + CLOCK_BG_N - 1) % CLOCK_BG_N); s_prefs.putUChar("clkbg", s_clockBackdrop); }
@@ -1180,7 +1191,7 @@ void toggleLightAlerts()   { s_lightAlerts = !s_lightAlerts; s_prefs.putBool("lt
 void toggleLightMessages() { s_lightMsgs = !s_lightMsgs;     s_prefs.putBool("ltMsg", s_lightMsgs); }
 void cycleLightIdle()      { s_lightIdle = (uint8_t)((s_lightIdle + 1) % 3);            s_prefs.putUChar("ltIdle", s_lightIdle); }
 uint8_t     banter()       { return s_banter; }
-const char* banterName()   { return BANTER_NAMES[s_banter > 3 ? 2 : s_banter]; }
+const char* banterName()   { const uint8_t i = s_banter > 3 ? 2 : s_banter; return Theme::tr(BANTER_NAMES[i], BANTER_RU[i]); }
 float       banterScale()  { return BANTER_SCALE[s_banter > 3 ? 2 : s_banter]; }
 // Quiet to loud: IMPORTANT, LESS, NORMAL, MORE, round again.
 void cycleBanter()         { s_banter = (uint8_t)((s_banter + 1) % 4);                 s_prefs.putUChar("banter", s_banter); }
@@ -1262,12 +1273,12 @@ uint8_t autoQuietAfter() { return s_autoQuiet; }
 
 const char* autoQuietLabel() {
 #if defined(TWATCH_S3)
-    if (autoQuietForced()) return "SAVER 5";
+    if (autoQuietForced()) return Theme::tr("SAVER 5", "ЭНЕРГО 5");
 #endif
     switch (s_autoQuiet) {
-        case 5:  return "AFTER 5";
-        case 10: return "AFTER 10";
-        default: return "OFF";
+        case 5:  return Theme::tr("AFTER 5", "ЧЕРЕЗ 5");
+        case 10: return Theme::tr("AFTER 10", "ЧЕРЕЗ 10");
+        default: return Theme::tr("OFF", "ВЫКЛ");
     }
 }
 
@@ -1285,9 +1296,9 @@ void cycleMinConfidence() {
 
 const char* minConfidenceLabel() {
     switch (s_minConf) {
-        case Confidence::LOW_CONF:  return "ALL";
-        case Confidence::MED_CONF:  return "MED+";
-        case Confidence::HIGH_CONF: return "HIGH ONLY";
+        case Confidence::LOW_CONF:  return Theme::tr("ALL", "ВСЕ");
+        case Confidence::MED_CONF:  return Theme::tr("MED+", "СРЕД+");
+        case Confidence::HIGH_CONF: return Theme::tr("HIGH ONLY", "ТОЛЬКО ХОРОШИЕ");
         default:                    return "?";
     }
 }
@@ -1296,6 +1307,7 @@ const char* minConfidenceLabel() {
 // has never been told otherwise draws him exactly as it always did.
 static const uint8_t     SQ_SIZE_PCT[3]   = { 70, 85, 100 };
 static const char* const SQ_SIZE_LABEL[3] = { "SMALL", "MEDIUM", "LARGE" };
+static const char* const SQ_SIZE_RU[3] = { "МАЛЫЙ", "СРЕДНИЙ", "КРУПНЫЙ" };
 static const uint8_t     SQ_SIZE_N        = 3;
 
 #if SQUACH_MESH
@@ -1306,11 +1318,11 @@ void setMeshConsent(bool v) {
     s_meshConsent = v;
     s_prefs.putBool("meshok", v);
 }
-const char* meshDetectLabel()   { return s_meshDetect   ? "ON" : "OFF"; }
+const char* meshDetectLabel()   { return Theme::onOff(s_meshDetect); }
 // Reports what the RADIO is doing, not what the flag holds -- meshTransmit()
 // is the same answer the advertiser gets, so the row cannot say ON while
 // nothing is going out.
-const char* meshTransmitLabel() { return meshTransmit() ? "ON" : "OFF"; }
+const char* meshTransmitLabel() { return Theme::onOff(meshTransmit()); }
 uint8_t meshCrowd() { return s_meshCrowd; }
 bool    deskSquad() { return s_deskSquad; }
 void    toggleDeskSquad() {
@@ -1327,10 +1339,10 @@ uint8_t deskCrowd() { return s_deskCrowd; }
 static const char* crowdLabel(uint8_t n) {
     // ONE is a different thing, not a count of one: it is the ordinary visit,
     // with the set pieces and the emotes that a crowd stands down.
-    if (n == 0) return "NONE";
-    if (n == 1) return "ONE";
+    if (n == 0) return Theme::tr("NONE", "НИКОГО");
+    if (n == 1) return Theme::tr("ONE", "ОДИН");
     static char b[10];
-    snprintf(b, sizeof b, "UP TO %u", (unsigned)n);
+    snprintf(b, sizeof b, Theme::tr("UP TO %u", "ДО %u"), (unsigned)n);
     return b;
 }
 const char* meshCrowdLabel() { return crowdLabel(s_meshCrowd); }
@@ -1375,16 +1387,29 @@ const char* meshSummary() {
     // flip. The rows that DO open screens show data instead -- "14/14",
     // "3" -- because a number cannot be mistaken for a toggle state.
     //
-    // RX/TX rather than DETECT/SEND for width: "SQUACHMESH" plus
+    // RX/TX rather than DETECT/SEND for width: "POTSMESH" plus
     // "DETECT+SEND" collides with itself on the 240px portrait rotation at
     // this row's size-2 text, which is the same trap already documented on
     // TYPE FILTER and IGNORED.
-    if (s_meshDetect && meshTransmit()) return "RX+TX >";
-    if (s_meshDetect)                   return "RX >";
-    if (meshTransmit())                 return "TX >";
-    return "OFF >";
+    if (s_meshDetect && meshTransmit()) return Theme::tr("RX+TX >", "ПРМ+ПРД >");
+    if (s_meshDetect)                   return Theme::tr("RX >", "ПРМ >");
+    if (meshTransmit())                 return Theme::tr("TX >", "ПРД >");
+    return Theme::tr("OFF >", "ВЫКЛ >");
 }
 
+// lang() is inline in settings.h.
+const char* langName()      { return s_lang ? "RU" : "EN"; }
+void        cycleLang()     { s_lang = (uint8_t)((s_lang + 1) % 2); s_prefs.putUChar("lang", s_lang); }
+void        setLang(uint8_t v) {
+    if (v > 1 || s_lang == v) return;
+    s_lang = v;
+    s_prefs.putUChar("lang", s_lang);
+}
+bool        phoneQwertyRu() { return s_phoneQwertyRu; }
+void        togglePhoneQwertyRu() {
+    s_phoneQwertyRu = !s_phoneQwertyRu;
+    s_prefs.putBool("qwertyru", s_phoneQwertyRu);
+}
 bool phoneQwerty() { return s_phoneQwerty; }
 void togglePhoneQwerty() {
     s_phoneQwerty = !s_phoneQwerty;
@@ -1419,7 +1444,8 @@ uint8_t squachySizePct() {
     return SQ_SIZE_PCT[s_sqSizeIx < SQ_SIZE_N ? s_sqSizeIx : (uint8_t)(SQ_SIZE_N - 1)];
 }
 const char* squachySizeLabel() {
-    return SQ_SIZE_LABEL[s_sqSizeIx < SQ_SIZE_N ? s_sqSizeIx : (uint8_t)(SQ_SIZE_N - 1)];
+    const uint8_t i = s_sqSizeIx < SQ_SIZE_N ? s_sqSizeIx : (uint8_t)(SQ_SIZE_N - 1);
+    return Theme::tr(SQ_SIZE_LABEL[i], SQ_SIZE_RU[i]);
 }
 void cycleSquachySize() {
     s_sqSizeIx = (uint8_t)((s_sqSizeIx + 1) % SQ_SIZE_N);

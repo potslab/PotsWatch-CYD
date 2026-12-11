@@ -29,7 +29,29 @@ static const char* BOOT_LINES[] = {
     "Detecting nonsense since day one.",
 };
 static const uint8_t BOOT_LINE_COUNT = sizeof(BOOT_LINES) / sizeof(BOOT_LINES[0]);
+// Russian parallels for the splash bubble, same count/order. Written for
+// CYD's own 11 EN lines (CHATTER-STYLE voice: domestic satire frame,
+// Matrix/hacker paint, slang as garnish) -- old PotsWatch's boot bank is a
+// different set and was not grafted here.
+static const char* BOOT_LINES_RU[] = {
+    "Слежке - стоп. Всё под моим взглядом.",
+    "Улыбнись! Я смотрю за теми, кто смотрит.",
+    "Камер не пострадали. Пока что.",
+    "Приватности нет. Я её некролог.",
+    "Здоровенный кузен Старшего Брата, вообще-то.",
+    "Собираю MAC-адреса, а не друзей.",
+    "Они видят всё. Я вижу их тоже.",
+    "Где-то камера только что занервничала.",
+    "Не паранойя. Просто хорошо осведомлён.",
+    "Не доверяй ни одной линзе.",
+    "Детекчу бред с первого дня.",
+};
+static const uint8_t BOOT_LINE_COUNT_RU = sizeof(BOOT_LINES_RU) / sizeof(BOOT_LINES_RU[0]);
+static_assert(BOOT_LINE_COUNT_RU == BOOT_LINE_COUNT, "BOOT_LINES_RU mirrors BOOT_LINES");
 static uint8_t s_bootLineIdx = 0;
+static inline const char* bootLine() {
+    return (Settings::lang() == 1) ? BOOT_LINES_RU[s_bootLineIdx] : BOOT_LINES[s_bootLineIdx];
+}
 
 // When this splash started, and how far through its scripted glitch
 // bursts we are. The subtitle's chromatic split rides the shared burst
@@ -81,7 +103,7 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
 
     // Big title, Bangers comic-impact font — landscape-only screen
     // (boot always starts at rotation 1) so the width is never tight.
-    const char* title = "SQUACHWATCH";
+    const char* title = "POTSMESH";
     int tw = Theme::bangersTextWidth(title, Theme::BangersSize::LG);
     int tx = (w - tw) / 2;
     // 3px black outline. The title sits over a bright sunset now, and
@@ -125,9 +147,10 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // emulator shim ignores that argument and treats it as a pure clip
     // rectangle. Anything built on it would look correct in one and
     // wrong on the other, and the emulator is where this gets checked.
+    const char* sub = Theme::tr("TALKING SASQUACH", "ВИЖУ БОЛЬШЕ");
     t.setTextSize(2);
-    const char* sub = "TALKING SASQUACH";
-    const int sw = t.textWidth(sub);
+    if (Theme::isRu(sub) && Theme::textWidthRU(t, sub) > w - 16) t.setTextSize(1);
+    const int sw = Theme::isRu(sub) ? Theme::textWidthRU(t, sub) : t.textWidth(sub);
     const int sx = (w - sw) / 2;
     const int sy = 54;
 
@@ -140,16 +163,16 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // the gap reading as a second, blurrier copy of the text.
     t.setTextColor(Theme::BLACK);
     t.setCursor(sx + 2, sy + 2);
-    t.print(sub);
+    if (Theme::isRu(sub)) Theme::printRU(t, sub); else t.print(sub);
 
     // Magenta trails right, cyan leads left -- the direction a
     // mistracked CRT actually smears.
     t.setTextColor(Theme::PINK);
     t.setCursor(sx + split + jitter, sy);
-    t.print(sub);
+    if (Theme::isRu(sub)) Theme::printRU(t, sub); else t.print(sub);
     t.setTextColor(Theme::CYAN);
     t.setCursor(sx - split + jitter, sy);
-    t.print(sub);
+    if (Theme::isRu(sub)) Theme::printRU(t, sub); else t.print(sub);
 
     // Burst only: one more cyan copy dropped a row or two, like a scan
     // that failed to land. Kept to a couple of rows so it reads as a
@@ -157,14 +180,14 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     if (glitch) {
         t.setTextColor(Theme::CYAN);
         t.setCursor(sx + jitter * 2, sy + 1 + (int)random(0, 2));
-        t.print(sub);
+        if (Theme::isRu(sub)) Theme::printRU(t, sub); else t.print(sub);
     }
 
     // White core last, so the word stays legible whatever the copies
     // are doing around it.
     t.setTextColor(Theme::WHITE);
     t.setCursor(sx + jitter, sy);
-    t.print(sub);
+    if (Theme::isRu(sub)) Theme::printRU(t, sub); else t.print(sub);
 
     // Snow over the subtitle's own box. A no-op while glitchActive() is
     // false, so this is safe to call every frame.
@@ -225,7 +248,7 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
             // His head anchor is baseY - 58 units, but his hair rises about
             // ten more above it, so he is 68 units tall for this, and the
             // bubble sits that hair's height higher again.
-            const int bh   = Squachy::bubbleHeight(t, BOOT_LINES[s_bootLineIdx]);
+            const int bh   = Squachy::bubbleHeight(t, bootLine());
             const int band = (h - 21) - (bh + 8) - (sy + 16);   // feet, bubble, subtitle
             bootScale = (float)(band - 6) / 68.0f;
             // The cap is the width, not a constant: about 70 units across with
@@ -241,7 +264,7 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
             if (bootScale < 1.95f) bootScale = 1.95f;
             if (bootScale > 3.2f)  bootScale = 3.2f;
         }
-        Squachy::drawWaving(t, w / 2, h - 21, now, bootScale, BOOT_LINES[s_bootLineIdx],
+        Squachy::drawWaving(t, w / 2, h - 21, now, bootScale, bootLine(),
                             false, 0, true, gap);
         Squachy::setBubbleSmall(false);
     }
@@ -265,15 +288,15 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // they may never have read.
     snprintf(init, sizeof(init), "3.5in BETA   %s", FIRMWARE_VERSION);
 #else
-    snprintf(init, sizeof(init), "INITIALIZING...  %s", FIRMWARE_VERSION);
+    snprintf(init, sizeof(init), "%s  %s", Theme::tr("INITIALIZING...", "ЗАГРУЗКА..."), FIRMWARE_VERSION);
 #endif
     Theme::bodyFontOn(t);
-    int iw = t.textWidth(init);
+    int iw = Theme::textWidthRU(t, init);
     t.setCursor((w - iw) / 2, h - t.fontHeight() - 8);
 #if defined(CYD35)
     t.setTextColor(Theme::AMBER);   // not the cyan the rest of the line uses
 #endif
-    t.print(init);
+    if (Theme::isRu(init)) Theme::printRU(t, init); else t.print(init);
     Theme::bodyFontOff(t);
 
     // animated scanline sweeping top to bottom every 600 ms

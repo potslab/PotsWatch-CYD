@@ -33,6 +33,7 @@
 // previewing the device and previewing something prettier than the
 // device, and it cost real work to find that out the slow way.
 #pragma once
+#define TFT_ESPI_SIM_SHIM 1
 #include <Arduino.h>      // must precede the font table: it defines PROGMEM
 #include <cstdint>
 #include <cstdio>
@@ -105,6 +106,13 @@ public:
         _rotation = r;
     }
     uint8_t getRotation() const { return _rotation; }
+    // RU-face helpers read the current text state back (real TFT_eSPI keeps
+    // these public; the shim's copies are protected, so expose getters with
+    // the same names the firmware probes for).
+    uint8_t  getTextSize() const { return textsize; }
+    uint8_t  getTextFont() const { return textfont; }
+    uint16_t getTextColor() const { return textcolor; }
+    uint16_t getTextBgColor() const { return textbgcolor; }
     int16_t width()  const { return _w; }
     int16_t height() const { return _h; }
     void invertDisplay(bool) {}

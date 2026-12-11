@@ -21,7 +21,18 @@
 // switching layouts mid-word keeps what you have typed -- which is the entire
 // point of a bailout. Its geometry, hit test and touch filter are pure
 // arithmetic in qwerty.cpp, host-tested against every pixel of both
-// rotations and both boards.
+// away, and remembered once chosen. It speaks two alphabets -- QWERTY and
+// ЙЦУКЕН, switched by a button beside BACK that names the other one, just
+// like the keypad/QWERTY switch itself. Its keys are labelled in Cyrillic,
+// and typing one enters the real Cyrillic letter -- a NAME on the Russian
+// board comes out Russian, on the nameplate and in the advert, both of which
+// render it through the RU face. A MESSAGE does not: it still types Latin
+// transliteration, because the air alphabet every decoder accepts is Latin
+// and MeshMsg::TEXT_CHARSET is what keeps an untypeable character from
+// existing. The typed text itself stays UTF-8 in the editor; transliteration
+// to the air charset happens at the key (appendTr) and again defensively at
+// send time in ui_meshcompose, so the displayed editor text and the bytes on
+// the air are both known to the user (see the compose screen's sent preview).
 #include "ui_phone.h"
 
 #if SQUACH_MESH
@@ -98,7 +109,19 @@ uint8_t     s_forgotTaps  = 0;
 uint32_t    s_forgotAt    = 0;
 bool        s_pinForgotHit = false;
 const uint32_t FORGOT_ARM_MS = 5000;
-uint8_t  s_max    = Squachy::CUSTOM_NAME_MAX;
+uint16_t s_max    = Squachy::CUSTOM_NAME_MAX;
+// When non-zero, the ceiling is a CHARACTER count as well as the byte count
+// above. A name sets it: the chest sticker and the advert both size by
+// rendered width, and a Cyrillic letter is two bytes where a Latin one is
+// one, so counting bytes alone would let a longer string through than the
+// table it has to fit. Eight characters, which leaves a Latin name at eight
+// and a Cyrillic one at six before CUSTOM_NAME_MAX's twelve bytes fill up --
+// "six to eight" is exactly the pair of ceilings working together. A message
+// leaves it zero: the protocol counts its bytes, not its glyphs.
+uint16_t s_maxChars = 0;
+// The name's character ceiling. See s_maxChars above for why it is not the
+// byte ceiling.
+static const uint16_t NAME_CHARS = 8;
 bool     s_msgOk  = false;      // a message ended on OK, not BACK
 
 char     s_buf[MeshMsg::TEXT_MAX + 1];
@@ -157,7 +180,19 @@ void saveAndClose() {
     }
     s_done = true;
 }
-void deleteLast() { commitPending(); if (s_len) s_buf[--s_len] = '\0'; Squachy::noteBackspace(); }
+void deleteLast() {
+    commitPending();
+    if (!s_len) return;
+    s_len--;                                       // off the last byte
+    while (s_len && ((uint8_t)s_buf[s_len] & 0xC0) == 0x80) s_len--;  // and its continuations
+    s_buf[s_len] = '\0';
+}
+// How many characters a UTF-8 buffer holds: lead bytes, not continuation ones.
+static uint16_t u8len(const char* s) {
+    uint16_t n = 0;
+    for (; s && *s; s++) if (((uint8_t)*s & 0xC0) != 0x80) n++;
+    return n;
+}
 // The name board's SHUFFLE: whatever was typed goes, and the curated name
 // steps to the next one. OK from here keeps it -- an empty board means
 // "the curated one", which is what the readout shows.
@@ -165,9 +200,38 @@ void shuffleName() { commitPending(); s_len = 0; s_buf[0] = '\0'; Squachy::cycle
 void appendChar(char c) {
     Squachy::noteTyped();
     commitPending();
-    if (s_len < s_max) { s_buf[s_len++] = c; s_buf[s_len] = '\0'; }
+    if (s_maxChars) { if (u8len(s_buf) < s_maxChars && s_len < s_max) { s_buf[s_len++] = c; s_buf[s_len] = '\0'; } }
+    else if (s_len < s_max) { s_buf[s_len++] = c; s_buf[s_len] = '\0'; }
 }
-
+// A Russian key on the MESSAGE board appends its whole transliteration
+// ("SHCH" is four letters). The buffer counts bytes, so a long tail can fill
+// it mid-key: the rest is dropped, the same way a full buffer drops one more
+// letter. Names do not come through here -- see appendUtf8 below.
+void appendTr(const char* tr) {
+    Squachy::noteTyped();
+    commitPending();
+    while (*tr && s_len < s_max) { s_buf[s_len++] = *tr++; }
+    s_buf[s_len] = '\0';
+}
+// A Russian key on the NAME board appends the real letter, the UTF-8 glyph
+// its key is labelled with (qwerty.cpp owns the table). Whole glyph or
+// nothing: a half-appended two-byte letter would draw as mojibake and split
+// on BACKSPACE, so both the character ceiling and the byte ceiling are
+// checked against the whole sequence before any of it is written.
+void appendUtf8(const char* g) {
+    Squachy::noteTyped();
+    commitPending();
+    uint8_t glen = 0;
+    while (g && g[glen]) glen++;
+    if (!glen) return;
+    if (s_maxChars && u8len(s_buf) >= s_maxChars) return;
+    if (s_len + glen > s_max) return;
+    for (uint8_t i = 0; i < glen; i++) s_buf[s_len++] = g[i];
+    s_buf[s_len] = '\0';
+}
+// The name board's SHUFFLE: whatever was typed goes, and the curated name
+// steps to the next one. OK from here keeps it -- an empty board means
+// "the curated one", which is what the readout shows.
 // Both of these moved into Theme so the WiFi password board can have the
 // same chassis -- it could not before, because they lived in here and this
 // file only exists on mesh builds. The local names stay: they are used two
@@ -233,6 +297,16 @@ static void toggleRect(int w, int h, bool qwerty) {
     else        { s_toggleX = BX;          s_toggleY = backY(h) - BH - 6; }
 }
 
+// The alphabet switch. Only on the QWERTY board -- centred in BACK's row
+// between BACK and the layout switch, where the thumb already is. Names the
+// OTHER alphabet: RU on the English board, EN on the Russian one.
+static int s_langX = 0, s_langY = 0;
+static void langRect(int w, int h) {
+    const int freeL = BX + BW_() + 6, freeR = w - BX - BW_() - 6;
+    s_langX = freeL + (freeR - freeL - BW_()) / 2;
+    s_langY = backY(h);
+}
+
 // How far outside the board a press can land and still count: the gutters
 // and a hair past the outer keys, so a press on the readout or the chrome is
 // never mistaken for a letter.
@@ -242,16 +316,26 @@ static const int PRESS_REACH = 6;
 // nothing to learn.
 static const int SLIDE_REACH = 12;
 
+// Letters share one text size across the board: Latin A-Z and the Russian
+// key ids. Digits, punctuation and controls keep their own fit.
+static bool isLetterKey(char c) {
+    if (Qwerty::isRuKey(c)) return true;
+    return c >= 'A' && c <= 'Z';
+}
+
 // What a key says. Letters are themselves; the controls borrow the keypad's
-// own words, DEL rather than an arrow the 5x7 font does not have.
+// own words, DEL rather than an arrow the 5x7 font does not have. Russian
+// keys answer with their Cyrillic glyph -- printRU draws them, one[] below
+// could never hold their two bytes.
 static const char* keyLabel(char c) {
     static char one[2];
+    if (Qwerty::isRuKey(c)) return Qwerty::ruGlyph((uint8_t)(c - Qwerty::RU_BASE));
     switch (c) {
-        case Qwerty::BKSP: return "DEL";
-        case Qwerty::CLR:  return "CLR";
-        case Qwerty::SHUF: return "SHUFFLE";
-        case Qwerty::OK:   return "OK";
-        case ' ':          return "SPACE";
+        case Qwerty::BKSP: return Theme::tr("DEL", "УДАЛ");
+        case Qwerty::CLR:  return Theme::tr("CLR", "СБРОС");
+        case Qwerty::SHUF: return Theme::tr("SHUFFLE", "МИКС");
+        case Qwerty::OK:   return Theme::tr("OK", "ОК");
+        case ' ':          return Theme::tr("SPACE", "ПРОБЕЛ");
         default: one[0] = c; one[1] = '\0'; return one;
     }
 }
@@ -259,7 +343,13 @@ static const char* keyLabel(char c) {
 // The small print under a keypad digit.
 static const char* padLabel(int i) {
     if (msg() && i == 0) return ".,?!'-";
-    return KEY_L[i];
+    switch (i) {
+        case 0:  return Theme::tr("SHUFFLE", "МИКС");
+        case 9:  return Theme::tr("DEL", "УДАЛ");
+        case 10: return Theme::tr("SPACE", "ПРОБЕЛ");
+        case 11: return Theme::tr("OK", "ОК");
+        default: return KEY_L[i];
+    }
 }
 
 // QWERTY_TRACE: every press, every slide sample (raw, filtered, the filter's
@@ -297,6 +387,22 @@ static void qwertyFollow(int x, int y) {
              (unsigned)s_filter.cn, traceKey(s_armed));
 }
 
+static void typeKey(int k) {
+    if (k < 0) return;
+    const char c = s_keys[k].ch;
+    if      (c == Qwerty::BKSP) deleteLast();
+    else if (c == Qwerty::CLR)  { commitPending(); s_len = 0; s_buf[0] = '\0'; }
+    else if (c == Qwerty::SHUF) shuffleName();
+    else if (c == Qwerty::OK)   saveAndClose();
+    else if (Qwerty::isRuKey(c)) {
+        const uint8_t ix = (uint8_t)(c - Qwerty::RU_BASE);
+        // A name keeps the letter; a message keeps the air Latin, so it flies
+        // as transliteration instead (see the file header).
+        if (msg()) appendTr(Qwerty::ruTr(ix));
+        else       appendUtf8(Qwerty::ruGlyph(ix));
+    }
+    else                        appendChar(c);
+}
 static void qwertyRelease() {
     // Nothing is read from the touch here, deliberately. The finger has gone,
     // and the samples just before it went are the ones the filter exists to
@@ -306,19 +412,14 @@ static void qwertyRelease() {
     s_armed = -1;
     QW_TRACE("[qw] U %lu typed=%s\n", (unsigned long)millis(), traceKey(k));
     s_lastQwKey = (int8_t)k;
-    if (k < 0) return;
-    const char c = s_keys[k].ch;
-    if      (c == Qwerty::BKSP) deleteLast();
-    else if (c == Qwerty::CLR)  { commitPending(); s_len = 0; s_buf[0] = '\0'; }
-    else if (c == Qwerty::SHUF) shuffleName();
-    else if (c == Qwerty::OK)   saveAndClose();
-    else                        appendChar(c);
+    typeKey(k);
 }
 
 void uiPhoneInit(TFT_eSPI& t) {
     (void)t;
     s_mode = Mode::NAME;
     s_max  = Squachy::CUSTOM_NAME_MAX;
+    s_maxChars = NAME_CHARS;
     start(Squachy::customName());
 }
 
@@ -326,6 +427,7 @@ void uiPhoneInitMessage(TFT_eSPI& t, const char* text) {
     (void)t;
     s_mode = Mode::MESSAGE;
     s_max  = MeshMsg::TEXT_MAX;
+    s_maxChars = 0;
     start(text);
 }
 
@@ -337,6 +439,7 @@ void uiPhoneInitPin(TFT_eSPI& t, uint8_t len, const char* prompt, bool allowBack
     (void)t;
     s_mode      = Mode::PIN;
     s_max       = len;
+    s_maxChars  = 0;
     s_pinLen    = len;
     s_pinBack   = allowBack;
     s_pinPrompt = prompt ? prompt : "";
@@ -406,11 +509,11 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
 
     // Prompt -- or, with FORGOT armed, what a second tap will do.
     const bool armed = forgotArmed(now);
-    const char* pr = armed ? "TAP AGAIN: WIPE + UNLOCK" : s_pinPrompt;
+    const char* pr = armed ? Theme::tr("TAP AGAIN: WIPE + UNLOCK", "ЖМИ ЕЩЁ: СТЕРЕТЬ ВСЁ") : s_pinPrompt;
     t.setTextSize(1);
     t.setTextColor(armed ? Theme::RED : STEEL_LT);
-    t.setCursor(ux + (UW - t.textWidth(pr)) / 2, uy + 8);
-    t.print(pr);
+    t.setCursor(ux + (UW - Theme::textWidthRU(t, pr)) / 2, uy + 8);
+    Theme::printRU(t, pr);
 
     // The dots, or the wait banner in their place. A shake nudges them for a
     // moment after a wrong PIN.
@@ -420,8 +523,8 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     if (s_pinWaitMsg) {
         t.setTextColor(Theme::RED);
         t.setTextSize(1);
-        t.setCursor(ux + (UW - t.textWidth(s_pinWaitMsg)) / 2, dY + (dH - 8) / 2);
-        t.print(s_pinWaitMsg);
+        t.setCursor(ux + (UW - Theme::textWidthRU(t, s_pinWaitMsg)) / 2, dY + (dH - 8) / 2);
+        Theme::printRU(t, s_pinWaitMsg);
     } else {
         int shake = 0;
         if (s_pinShakeAt && now - s_pinShakeAt < 300) shake = ((now / 40) % 2) ? 3 : -3;
@@ -438,20 +541,20 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     for (int i = 0; i < 12; i++) {
         const int kx = keysX() + (i % 3) * (KW + KGAP);
         const int ky = KY + (i / 3) * (KH + KGAP);
-        const char* lab = (i == 9) ? "DEL" : (i <= 8) ? KEY_D[i] : (i == 10) ? "0" : "";
+        const char* lab = (i == 9) ? Theme::tr("DEL", "УДАЛ") : (i <= 8) ? KEY_D[i] : (i == 10) ? "0" : "";
         if (!lab[0]) continue;                       // * and # left blank
         bevel(t, kx, ky, KW, KH, Theme::TASKBAR, STEEL_LT, STEEL, STEEL_DK, STEEL_SH, false);
         t.setTextSize(2);
-        if (t.textWidth(lab) > KW - 6) t.setTextSize(1);
+        if (Theme::textWidthRU(t, lab) > KW - 6) t.setTextSize(1);
         t.setTextColor(Theme::WHITE);
-        t.setCursor(kx + (KW - t.textWidth(lab)) / 2, ky + (KH - t.fontHeight()) / 2);
-        t.print(lab);
+        t.setCursor(kx + (KW - Theme::textWidthRU(t, lab)) / 2, ky + (KH - t.fontHeight()) / 2);
+        Theme::printRU(t, lab);
     }
 
     if (s_pinBack)
-        Theme::drawButton(t, BX, s_backY, BW_(), BH, "[ BACK ]", false);
+        Theme::drawButton(t, BX, s_backY, BW_(), BH, Theme::tr("[ BACK ]", "[ НАЗАД ]"), false);
     else if (s_pinForgot)
-        Theme::drawButton(t, BX, s_backY, BW_(), BH, armed ? "[ WIPE? ]" : "[ FORGOT ]", armed);
+        Theme::drawButton(t, BX, s_backY, BW_(), BH, armed ? Theme::tr("[ WIPE? ]", "[ СТЕРЕТЬ? ]") : Theme::tr("[ FORGOT ]", "[ ЗАБЫЛ ]"), armed);
 }
 
 // A key from a real keyboard (the T-Deck's), on whichever board is up: the
@@ -501,6 +604,18 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         return;
     }
 
+    // The alphabet switch. Same deal: commit, disarm, flip. The typed text
+    // stays -- transliteration is already Latin, so nothing in it changes
+    // meaning when the labels do.
+    if (Settings::phoneQwerty() &&
+        x >= s_langX && x <= s_langX + BW_() && y >= s_langY && y <= s_langY + BH) {
+        commitPending();
+        s_sliding = false;
+        s_armed = -1;
+        Settings::togglePhoneQwertyRu();
+        return;
+    }
+
     if (Settings::phoneQwerty()) { qwertyPress(x, y, now); return; }
 
     for (int i = 0; i < 12; i++) {
@@ -512,9 +627,9 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         s_lastPadKey = (int8_t)i;
 
         if (i == 9) {                                   // DEL
-            commitPending();
-            if (s_len) s_buf[--s_len] = '\0';
-            Squachy::noteBackspace();
+            // deleteLast(), not one byte: a Cyrillic name may be on the
+            // board after a QWERTY detour, and half a letter is not a letter.
+            deleteLast();
             return;
         }
         if (i == 11) {                                  // OK
@@ -528,7 +643,10 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         }
         if (i == 10 && !msg()) {                        // SPACE, for a name
             commitPending();
-            if (s_len < s_max) { s_buf[s_len++] = ' '; s_buf[s_len] = '\0'; }
+            if (s_len < s_max && (!s_maxChars || u8len(s_buf) < s_maxChars)) {
+                s_buf[s_len++] = ' ';
+                s_buf[s_len] = '\0';
+            }
             return;
         }
         if (!msg() && i == 0) { shuffleName(); return; }   // 1 is SHUFFLE, for a name
@@ -543,7 +661,7 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
             // A different key commits whatever was pending immediately. That
             // is what lets you type two letters off one key by waiting, and
             // two off different keys without waiting at all.
-            if (s_len >= s_max) return;
+            if (s_len >= s_max || (s_maxChars && u8len(s_buf) >= s_maxChars)) return;
             Squachy::noteTyped();
             s_tapIx = 0;
             s_buf[s_len++] = letters[0];
@@ -604,9 +722,11 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         // rings. Then the board is yours as usual; a tap meanwhile still
         // types, it just is not shown until the call is over.
         const bool on = ring < 1800u && ((ring / 300u) % 2u) == 0;
-        const char* say = ring < 1800u ? (on ? "RING RING" : "") : "OPERATOR.";
-        t.setCursor(dX + (dW - t.textWidth(say)) / 2, dY + (dH - 14) / 2);
-        t.print(say);
+        const char* say = ring < 1800u ? (on ? Theme::tr("RING RING", "ДЗЫНЬ-ДЗЫНЬ") : "") : Theme::tr("OPERATOR.", "ОПЕРАТОР.");
+        const bool sru = Theme::isRu(say);
+        const int sw = sru ? Theme::textWidthRU(t, say) : t.textWidth(say);
+        t.setCursor(dX + (dW - sw) / 2, dY + (dH - 14) / 2);
+        if (sru) Theme::printRU(t, say); else t.print(say);
         if (on) {
             for (int k = 0; k < 2; k++) {
                 t.drawCircle(ux + 8, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
@@ -620,12 +740,12 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // is what OK keeps, and what SHUFFLE changes.
     const bool curated = !msg() && s_len == 0;
     const char* shown = curated ? Squachy::nickname() : s_buf;
-    const int tw = t.textWidth(shown);
+    const int tw = Theme::textWidthRU(t, shown);
     int tx = dX + 7;
     if (tw > dW - 20) tx = dX + dW - 13 - tw;
     t.setCursor(tx, dY + (dH - 14) / 2);
     if (curated) t.setTextColor(STEEL_LT);
-    t.print(shown);
+    Theme::printRU(t, shown);
     t.setTextColor(Theme::GREEN);
     // A caret that stops blinking while a letter is still editable is one
     // glyph doing two jobs: it also says "this one can still change".
@@ -636,8 +756,10 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     }   // end of the readout (TH3 0N3's call takes it first)
     // A message has a limit worth seeing coming; a name's twelve is its own
     // readout.
-    char rem[8];
-    snprintf(rem, sizeof rem, "%u LEFT", (unsigned)(s_max - s_len));
+    char rem[12];
+    const unsigned left = s_maxChars ? (unsigned)(s_maxChars - u8len(s_buf)) : (unsigned)(s_max - s_len);
+    if (Settings::lang() == 1) snprintf(rem, sizeof rem, "%u ОСТ.", left);
+    else                       snprintf(rem, sizeof rem, "%u LEFT", left);
 
     s_backY = backY(h);
 
@@ -655,13 +777,13 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         if (s_armed >= 0) {
             const char* lab = keyLabel(s_keys[s_armed].ch);
             t.setTextSize(2);
-            if (t.textWidth(lab) > pw - 4) t.setTextSize(1);
+            if (Theme::textWidthRU(t, lab) > pw - 4) t.setTextSize(1);
             t.setTextColor(Theme::VAPOR_YELLOW);
-            t.setCursor(px + (pw - t.textWidth(lab)) / 2, dY + (dH - t.fontHeight()) / 2);
-            t.print(lab);
+            t.setCursor(px + (pw - Theme::textWidthRU(t, lab)) / 2, dY + (dH - t.fontHeight()) / 2);
+            Theme::printRU(t, lab);
         } else if (msg()) {
             char n[4];
-            snprintf(n, sizeof n, "%u", (unsigned)(s_max - s_len));
+            snprintf(n, sizeof n, "%u", s_maxChars ? (unsigned)(s_maxChars - u8len(s_buf)) : (unsigned)(s_max - s_len));
             t.setTextSize(1);
             t.setTextColor(STEEL_LT);
             t.setCursor(px + (pw - t.textWidth(n)) / 2, dY + (dH - t.fontHeight()) / 2);
@@ -670,24 +792,37 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 
         // ---- keys ---------------------------------------------------------
         // Laid out here, every frame, and read by the hit test -- see s_keys.
-        s_keyN = Qwerty::layout(w, Qwerty::BAND_TOP, h - Qwerty::BAND_BOTTOM_INSET, s_keys, msg());
+        const Qwerty::Board bd =
+            Settings::phoneQwertyRu() ? Qwerty::Board::RU : Qwerty::Board::EN;
+        s_keyN = Qwerty::layout(w, Qwerty::BAND_TOP, h - Qwerty::BAND_BOTTOM_INSET, s_keys, msg(), bd);
+        // One size for every LETTER key: Cyrillic wide glyphs (Ж Ш Щ Ы Ю)
+        // must not shrink alone while neighbours stay size 2.
+        int letterSize = 2;
+        t.setTextSize(2);
+        for (uint8_t i = 0; i < s_keyN; i++) {
+            const Qwerty::Key& k = s_keys[i];
+            if (!isLetterKey(k.ch)) continue;
+            if (Theme::textWidthRU(t, keyLabel(k.ch)) > k.w - 6) { letterSize = 1; break; }
+        }
         for (uint8_t i = 0; i < s_keyN; i++) {
             const Qwerty::Key& k = s_keys[i];
             const bool lit = (s_armed == (int8_t)i);
             Theme::drawSteelKey(t, k.x, k.y, k.w, k.h, lit);
             const char* lab = keyLabel(k.ch);
-            t.setTextSize(2);
-            if (t.textWidth(lab) > k.w - 6) t.setTextSize(1);
+            int sz = 2;
+            if (isLetterKey(k.ch)) sz = letterSize;
+            else { t.setTextSize(2); if (Theme::textWidthRU(t, lab) > k.w - 6) sz = 1; }
+            t.setTextSize(sz);
             t.setTextColor(lit ? Theme::VAPOR_YELLOW : Theme::WHITE);
-            t.setCursor(k.x + (k.w - t.textWidth(lab)) / 2, k.y + (k.h - t.fontHeight()) / 2);
-            t.print(lab);
+            t.setCursor(k.x + (k.w - Theme::textWidthRU(t, lab)) / 2, k.y + (k.h - t.fontHeight()) / 2);
+            Theme::printRU(t, lab);
         }
     } else {
         if (msg()) {
             t.setTextSize(1);
             t.setTextColor(STEEL_DK);
-            t.setCursor(caseX() + UW - 12 - t.textWidth(rem), dY + dH + 6);
-            t.print(rem);
+            t.setCursor(caseX() + UW - 12 - Theme::textWidthRU(t, rem), dY + dH + 6);
+            Theme::printRU(t, rem);
         }
         // ---- keypad -------------------------------------------------------
         for (int i = 0; i < 12; i++) {
@@ -704,8 +839,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
             if (small[0]) {
                 t.setTextSize(1);
                 t.setTextColor(lit ? Theme::VAPOR_YELLOW : STEEL_LT);
-                t.setCursor(kx + (KW - t.textWidth(small)) / 2, ky + KH - 9);
-                t.print(small);
+                Theme::rowPrint(t, small, kx + (KW - Theme::rowWidth(t, small)) / 2, ky + KH - 9);
             }
         }
 
@@ -719,11 +853,18 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     }
 
     // ---- back -------------------------------------------------------------
-    Theme::drawButton(t, BX, s_backY, BW_(), BH, "[ BACK ]", false);
+    Theme::drawButton(t, BX, s_backY, BW_(), BH, Theme::tr("[ BACK ]", "[ НАЗАД ]"), false);
 
     // ---- layout switch ----------------------------------------------------
     toggleRect(w, h, qw);
-    Theme::drawButton(t, s_toggleX, s_toggleY, BW_(), BH, qw ? "[ KEYPAD ]" : "[ QWERTY ]", false);
+    Theme::drawButton(t, s_toggleX, s_toggleY, BW_(), BH, qw ? Theme::tr("[ KEYPAD ]", "[ КНОПКИ ]") : "[ QWERTY ]", false);
+    // ---- alphabet switch --------------------------------------------------
+    // QWERTY only: beside the layout switch, in the same row, the same size.
+    if (qw) {
+        langRect(w, h);
+        Theme::drawButton(t, s_langX, s_langY, BW_(), BH,
+                          Settings::phoneQwertyRu() ? "[ EN ]" : "[ РУ ]", false);
+    }
 
 }
 

@@ -1,5 +1,7 @@
 // SquachWatch-CYD emulator -- the Adafruit GFX font structs, from TFT_eSPI.
 #pragma once
+#ifndef GFXFONT_DEFINED
+#define GFXFONT_DEFINED
 #include <stdint.h>
 typedef struct { // Data stored PER GLYPH
 	uint32_t bitmapOffset;     // Pointer into GFXfont->bitmap
@@ -14,3 +16,4 @@ typedef struct { // Data stored for FONT AS A WHOLE:
 	uint16_t  first, last; // ASCII extents
 	uint8_t   yAdvance;    // Newline distance (y axis)
 } GFXfont;
+#endif  // GFXFONT_DEFINED

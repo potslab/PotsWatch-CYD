@@ -699,6 +699,12 @@ namespace Settings {
     // is remembered because somebody who hates it hates it every time.
     bool        phoneQwerty();
     void        togglePhoneQwerty();
+    const char* langName();
+    void        cycleLang();
+    void        setLang(uint8_t v);
+    // Which alphabet the QWERTY board shows; defaults to the language.
+    bool        phoneQwertyRu();
+    void        togglePhoneQwertyRu();
     // Encrypted messages between SquachWatches that share a phrase. Off until
     // asked for. Reading one needs DETECT; sending one needs TRANSMIT, and so
     // sits behind the same consent gate.
@@ -714,6 +720,14 @@ namespace Settings {
     bool        meshTutorSeen();
     void        setMeshTutorSeen();
 #endif
+
+    // Language: 0 EN, 1 RU. Build opt-in: only RU builds (-DPOTS_LANG_RU=1,
+    // cyd-ru / cyd-ili9341-ru envs) default to RU and carry the Cyrillic
+    // faces; the EN control build defaults to EN. The value persists in NVS
+    // ("lang", same key as PotsWatch) so one board can be switched back and
+    // forth; a board flashed with the EN-only build ignores a saved 1.
+    inline uint8_t s_lang = 0;   // 0 EN, 1 RU; default set in load() (NVS "lang")
+    inline uint8_t lang() { return s_lang; }
 
     // The mascot's pace, chosen by eye on a real board (PACE N / TEMPO P on
     // the console) and kept. Pace: milliseconds between his steps. Tempo: a

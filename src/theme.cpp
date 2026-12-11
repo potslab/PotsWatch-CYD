@@ -7,6 +7,9 @@
 #include "lil_guy.h"
 #include "detection.h"
 #include "bangers_font.h"
+#include "ru_font.h"
+#include "ru_font16.h"
+#include "ru_text.h"
 #include "squachy.h"
 #include "settings.h"
 #include "security.h"
@@ -769,6 +772,8 @@ uint8_t hotButtons(const HotButton** out) {
 void hotButton(int, int, int, int, const char*) {}
 #endif
 
+static bool needsRuFace(const char* s);
+
 void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                 const char* label, bool pressed, uint8_t textSize) {
 #if defined(CARDPUTER_ADV)
@@ -778,6 +783,21 @@ void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
     uint16_t fg   = pressed ? labelOn(PURPLE) : CYAN;
     t.fillRect(x, y, w, h, fill);
     t.drawRect(x, y, w, h, PURPLE);
+    // The GLCD has no Cyrillic and neither do the FreeFonts on the
+    // ladder below, so a RU label takes the RU face instead: size-2
+    // buttons get the 16px face at size 1 (the same 16px line, keeping
+    // the translated button's weight), small ones the 9px face.
+    if (label && needsRuFace(label)) {
+        const bool big = textSize >= 2 && h >= 20;
+        t.setTextFont(1);
+        t.setTextSize(1);
+        t.setTextColor(fg, fill);
+        const int tw = big ? textWidthRU16(t, label) : textWidthRU(t, label);
+        const int th = big ? 16 : 8;
+        t.setCursor(x + (w - tw) / 2, y + (h - th) / 2);
+        if (big) printRU16(t, label); else printRU(t, label);
+        return;
+    }
     // Button labels are short and their boxes grew with the panel, so this is
     // the safest place for the step-up. But not every button is a third of the
     // screen: the phone screen's QWERTY and BACK sit in boxes sized for size-1
@@ -10556,6 +10576,9 @@ bool infoPanelHitDismiss(int x, int y, int screenW, int screenH) {
     return true;
 }
 
+// (defined with the RU faces below; forward-declared for drawInfoPanel)
+static bool needsRuFace(const char* s);
+
 void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
                    const char* typeName, const char* text) {
     // A detection's MORE INFO: the card main.cpp fed this frame. The primer
@@ -10572,28 +10595,37 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
         if (typeName) {
             t.setTextSize(1);
             t.setTextColor(VAPOR_PINK, BG);
-            t.setCursor(px + (pw - t.textWidth(typeName)) / 2, ly);
-            t.print(typeName);
-            ly += 12;
+            if (needsRuFace(typeName)) {
+                const int tw = textWidthRU16(t, typeName);
+                t.setCursor(px + (pw - tw) / 2, ly);
+                printRU16(t, typeName);
+                ly += 20;
+            } else {
+                t.setCursor(px + (pw - t.textWidth(typeName)) / 2, ly);
+                t.print(typeName);
+                ly += 12;
+            }
         }
         const int btnH = 18, btnY = py + ph - btnH - 4;
         const int per = (btnY - 3 - ly) / 10;
         scratchClaim(&s_infoRows);
         char (*lines)[48] = s_infoRows.compact;
         t.setTextSize(1);
-        const uint8_t n = wrapText(t, text, pw - 10, lines, INFO_COMPACT_MAX);
+        const bool bodyCyr = needsRuFace(text);
+        const uint8_t n = bodyCyr ? wrapTextRU(t, text, pw - 10, lines, INFO_COMPACT_MAX)
+                                  : wrapText(t, text, pw - 10, lines, INFO_COMPACT_MAX);
         s_infoPages = (uint8_t)(per > 0 ? (n + per - 1) / per : 1);
         if (!s_infoPages) s_infoPages = 1;
         if (s_infoPage >= s_infoPages) s_infoPage = 0;
         t.setTextColor(WHITE, BG);
         for (int i = s_infoPage * per; i < n && i < (s_infoPage + 1) * per; i++) {
             t.setCursor(px + 5, ly);
-            t.print(lines[i]);
+            if (bodyCyr) printRU(t, lines[i]); else t.print(lines[i]);
             ly += 10;
         }
         char lbl[24];
         if (s_infoPage + 1 < s_infoPages) snprintf(lbl, sizeof lbl, "[ MORE %u/%u ]", s_infoPage + 1, s_infoPages);
-        else                              snprintf(lbl, sizeof lbl, "[ GOT IT ]");
+        else                              snprintf(lbl, sizeof lbl, "%s", tr("[ GOT IT ]", "[ ПОНЯЛ ]"));
         drawButton(t, px + 10, btnY, pw - 20, btnH, lbl, false, 1);
         return;
     }
@@ -10608,10 +10640,21 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     // No heading during the one-time RSSI/confidence primer page --
     // typeName is null then since that page isn't about any one type.
     if (typeName) {
-        int tw = bangersTextWidth(typeName, BangersSize::MD);
-        int maxTw = pw - 16;
-        if (tw > maxTw) tw = maxTw; // clipped, not shrunk -- every real type name fits comfortably as-is
-        drawBangersText(t, px + (pw - tw) / 2, headingY, typeName, VAPOR_PINK, BangersSize::MD);
+        // Bangers has no Cyrillic: a RU heading goes in the 16px RU face.
+        if (needsRuFace(typeName)) {
+            t.setTextSize(1);
+            t.setTextColor(VAPOR_PINK, BG);
+            int tw = textWidthRU16(t, typeName);
+            const int maxTw = pw - 16;
+            if (tw > maxTw) tw = maxTw;
+            t.setCursor(px + (pw - tw) / 2, headingY);
+            printRU16(t, typeName);
+        } else {
+            int tw = bangersTextWidth(typeName, BangersSize::MD);
+            int maxTw = pw - 16;
+            if (tw > maxTw) tw = maxTw; // clipped, not shrunk -- every real type name fits comfortably as-is
+            drawBangersText(t, px + (pw - tw) / 2, headingY, typeName, VAPOR_PINK, BangersSize::MD);
+        }
     }
 
     Squachy::drawWaving(t, squachyCx, squachyBaseY, now, squachyScale, nullptr, true, squachyWander);
@@ -10619,10 +10662,11 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     // The large panels set it at size 2, a page of as many lines as fit
     // above the button; everywhere else the size-1 seven it always had.
     // TEXT smaller sets it at size 1 there too, still paged.
-    t.setTextSize(s_large && fontDelta(Settings::FontKind::TEXT) >= 0 ? 2 : 1);
+    const bool bodyCyrW = needsRuFace(text);
+    t.setTextSize(!bodyCyrW && s_large && fontDelta(Settings::FontKind::TEXT) >= 0 ? 2 : 1);
     t.setTextWrap(false);
     t.setTextColor(WHITE, BG);
-    const int step = s_large ? t.fontHeight() + 3 : 12;
+    const int step = !bodyCyrW && s_large ? t.fontHeight() + 3 : 12;
     scratchClaim(&s_infoRows);
     char (*wide)[80] = s_infoRows.wide;
     // The narrow rows share the compact panel's buffer: room for a long
@@ -10630,8 +10674,10 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     char (*narrow)[48] = s_infoRows.compact;
     int per = (btnY - 4 - textTop) / step;
     if (per < 1) per = 1;
-    const uint8_t n = s_large ? wrapText(t, text, textMaxW, wide, INFO_WIDE_MAX)
-                              : wrapText(t, text, textMaxW, narrow, INFO_COMPACT_MAX);
+    const uint8_t n = bodyCyrW ? (s_large ? wrapTextRU(t, text, textMaxW, wide, INFO_WIDE_MAX)
+                                          : wrapTextRU(t, text, textMaxW, narrow, INFO_COMPACT_MAX))
+                               : (s_large ? wrapText(t, text, textMaxW, wide, INFO_WIDE_MAX)
+                                          : wrapText(t, text, textMaxW, narrow, INFO_COMPACT_MAX));
     int first = 0, last = n;
     {
         if (now - s_infoDrawnAt > 400) s_infoPage = 0;   // a new panel opens on page one
@@ -10645,16 +10691,16 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     int ly = textTop;
     for (int i = first; i < last; i++) {
         const char* line = s_large ? wide[i] : narrow[i];
-        int lw = t.textWidth(line);
+        int lw = bodyCyrW ? textWidthRU(t, line) : t.textWidth(line);
         t.setCursor(px + (pw - lw) / 2, ly);
-        t.print(line);
+        if (bodyCyrW) printRU(t, line); else t.print(line);
         ly += step;
     }
     t.setTextSize(1);
 
     char lbl[24];
     if (s_infoPage + 1 < s_infoPages) snprintf(lbl, sizeof lbl, "[ MORE %u/%u ]", s_infoPage + 1, s_infoPages);
-    else                                         snprintf(lbl, sizeof lbl, "[ GOT IT ]");
+    else                                         snprintf(lbl, sizeof lbl, "%s", tr("[ GOT IT ]", "[ ПОНЯЛ ]"));
     drawButton(t, btnX, btnY, btnW, btnH, lbl, false, 2);
 }
 
@@ -10687,6 +10733,266 @@ template <typename T> static T& bgState(uint8_t id) {
         s_bgOwner = id;
     }
     return *reinterpret_cast<T*>(s_bgArena);
+}
+
+// Text-state accessors: real TFT_eSPI exposes the fields publicly, the sim
+// shim keeps them protected but provides getters. One spelling for both.
+uint8_t  textSizeOf(TFT_eSPI& t) {
+#if defined(TFT_ESPI_SIM_SHIM)
+    return t.getTextSize();
+#else
+    return t.textsize ? t.textsize : 1;
+#endif
+}
+uint8_t  textFontOf(TFT_eSPI& t) {
+#if defined(TFT_ESPI_SIM_SHIM)
+    return t.getTextFont();
+#else
+    return t.textfont;
+#endif
+}
+uint16_t textColorOf(TFT_eSPI& t) {
+#if defined(TFT_ESPI_SIM_SHIM)
+    return t.getTextColor();
+#else
+    return t.textcolor;
+#endif
+}
+uint16_t textBgColorOf(TFT_eSPI& t) {
+#if defined(TFT_ESPI_SIM_SHIM)
+    return t.getTextBgColor();
+#else
+    return t.textbgcolor;
+#endif
+}
+
+static bool needsRuFace(const char* s) { // (forward-declared above drawToast)
+
+    if (!s) return false;
+    for (const char* p = s; *p; ) {
+        if (RuText::next(&p) >= 0x80) return true;
+    }
+    return false;
+}
+
+// Fold the few non-ASCII marks the Russian copy uses onto glyphs both faces
+// have. U+2014 EM DASH, the common quotes/dashes, the ellipsis and the
+// guillemets have no bitmap in RuCyr8/16, so without this they drew as '?'.
+// Applied identically in draw and measure, so layout never disagrees with ink.
+static uint16_t ruFoldCp(uint16_t cp) {
+    switch (cp) {
+        case 0x2010: case 0x2011: case 0x2012:
+        case 0x2013: case 0x2014: case 0x2015: return '-';   // dashes
+        case 0x2018: case 0x2019: case 0x201A: case 0x201B: return '\'';
+        case 0x201C: case 0x201D: case 0x201E: case 0x201F: return '"';
+        case 0x00AB: return '<';  case 0x00BB: return '>';    // « »
+        case 0x2026: return '.';                              // …
+        case 0x00A0: return ' ';                              // nbsp
+        case 0x2022: return '*';                              // bullet
+        case 0x2116: return 'N';                              // №
+        case 0x00B0: return 'o';                              // °
+        default: return cp;
+    }
+}
+
+// ---- Russian text (RU build) -----------------------------------------------
+// One entry per RU face: the GFX font, its bitmaps, the baseline shift
+// that lands the face's caps on the GLCD caps line, and the size the
+// ASCII fallback renders at (GLCD has no Cyrillic, so ASCII always goes
+// through t.write -- at 2x in the 16px face so both scripts stand 16px
+// tall on one heading line).
+struct RuFace {
+    const GFXfont*  gfx;
+    const uint8_t*  bitmaps;
+    int             yShift;
+    uint8_t         glcdSize;
+};
+static const RuFace RU_BODY = { &RuCyr8, RuCyr8Bitmaps, 6, 1 };
+static const RuFace RU_HEAD = { &RuCyr16, RuCyr16Bitmaps, 12, 2 };
+
+// Ink extent of one Cyrillic glyph at the current text size: advances the
+// pen and reports the furthest ink pixel. Liberation's caps overhang their
+// advance, so summing advances alone puts right-aligned text under the
+// panel edge -- measure the ink instead, the way the renderer draws it.
+static void ruInkFace(TFT_eSPI& t, uint16_t cp, int& pen, int& right, const RuFace& f) {
+    cp = ruFoldCp(cp);
+    const uint8_t sz = textSizeOf(t);
+    if (cp >= 0x20 && cp < 0x7F) { pen += 6 * f.glcdSize; right = pen; return; }
+    if (cp >= f.gfx->first && cp <= f.gfx->last) {
+        const uint16_t i = cp - f.gfx->first;
+        const uint8_t adv = pgm_read_byte(&f.gfx->glyph[i].xAdvance);
+        if (adv) {
+            const int8_t xo = (int8_t)pgm_read_byte(&f.gfx->glyph[i].xOffset);
+            const uint8_t gw = pgm_read_byte(&f.gfx->glyph[i].width);
+            const int edge = pen + (adv > (int)(xo + gw) ? adv : (xo + gw)) * sz;
+            if (edge > right) right = edge;
+            pen += adv * sz;
+            return;
+        }
+    }
+    pen += 6 * f.glcdSize; right = pen;
+}
+static void ruInk(TFT_eSPI& t, uint16_t cp, int& pen, int& right) {
+    ruInkFace(t, cp, pen, right, RU_BODY);
+}
+
+// Theme::tr/onOff are inline in theme.h (lang selector shared by every TU).
+
+bool isRu(const char* s) {
+    return needsRuFace(s);
+}
+
+int rowWidth(TFT_eSPI& t, const char* s) {
+    if (s && isRu(s)) {
+        const uint8_t sz = textSizeOf(t);
+        t.setTextSize(1);
+        const int w = sz >= 2 ? textWidthRU16(t, s) : textWidthRU(t, s);
+        t.setTextSize(sz);
+        return w;
+    }
+    return t.textWidth(s);
+}
+
+void rowPrint(TFT_eSPI& t, const char* s, int x, int y) {
+    t.setCursor(x, y);
+    if (s && isRu(s)) {
+        const uint8_t sz = textSizeOf(t);
+        const uint8_t keepF = textFontOf(t);
+        t.setTextFont(1);
+        t.setTextSize(1);
+        if (sz >= 2) printRU16(t, s); else printRU(t, s);
+        t.setTextSize(sz);
+        t.setTextFont(keepF);
+        return;
+    }
+    t.print(s);
+}
+
+static void drawRuGlyphFace(TFT_eSPI& t, int x, int y, uint16_t cp, const RuFace& f) {
+    const uint16_t i = cp - f.gfx->first;
+    const uint8_t sz = textSizeOf(t);
+    const uint8_t gw = pgm_read_byte(&f.gfx->glyph[i].width);
+    const uint8_t gh = pgm_read_byte(&f.gfx->glyph[i].height);
+    const int8_t xo = (int8_t)pgm_read_byte(&f.gfx->glyph[i].xOffset);
+    const int8_t yo = (int8_t)pgm_read_byte(&f.gfx->glyph[i].yOffset);
+    const uint8_t* bm = f.bitmaps + f.gfx->glyph[i].bitmapOffset;
+    const uint16_t fg = textColorOf(t);
+    uint32_t bit = 0;
+    for (uint8_t yy = 0; yy < gh; yy++) {
+        for (uint8_t xx = 0; xx < gw; xx++, bit++) {
+            if (!((pgm_read_byte(&bm[bit >> 3]) >> (7 - (bit & 7))) & 1)) continue;
+            const int px = x + (xo + xx) * sz, py = y + (yo + f.yShift + yy) * sz;
+            if (sz == 1) t.drawPixel(px, py, fg);
+            else         t.fillRect(px, py, sz, sz, fg);
+        }
+    }
+}
+static void drawRuGlyph(TFT_eSPI& t, int x, int y, uint16_t cp) {
+    drawRuGlyphFace(t, x, y, cp, RU_BODY);
+}
+
+static void printRUFace(TFT_eSPI& t, const char* s, const RuFace& f) {
+    const char* p = s;
+    while (p && *p) {
+        const uint16_t cp = ruFoldCp(RuText::next(&p));
+        if (cp == '\n' || cp == '\r' || cp == '\t') {
+            t.write((uint8_t)cp);
+        } else if (cp >= 0x20 && cp < 0x7F) {
+            // ASCII goes through the built-in font at the face's own size, and
+            // the FONT is pinned, not just the size: callers like the Win95
+            // System Properties window leave font 2 active, and writing ASCII
+            // in font 2 at size 2 drew 32px letters over the row. The RU face
+            // owns its ASCII, so it takes the GLCD font for it and gives the
+            // caller's font back. Glyph-only, like the Cyrillic above: an
+            // opaque space used to paint its whole cell over the scene, so
+            // every space in an RU16 headline showed as a black box.
+            const uint8_t keep = textSizeOf(t);
+            const uint8_t keepFont = textFontOf(t);
+            const uint16_t keepFg = textColorOf(t), keepBg = textBgColorOf(t);
+            if (keepFont != 1) t.setTextFont(1);
+            if (keep != f.glcdSize) t.setTextSize(f.glcdSize);
+            t.setTextColor(keepFg);
+            t.write((uint8_t)cp);
+            t.setTextColor(keepFg, keepBg);
+            if (keep != f.glcdSize) t.setTextSize(keep);
+            if (keepFont != 1) t.setTextFont(keepFont);
+        } else if (cp >= f.gfx->first && cp <= f.gfx->last) {
+            const uint16_t i = cp - f.gfx->first;
+            if (pgm_read_byte(&f.gfx->glyph[i].xAdvance)) {
+                drawRuGlyphFace(t, t.getCursorX(), t.getCursorY(), cp, f);
+                const uint8_t sz = textSizeOf(t);
+                t.setCursor(t.getCursorX() + (int16_t)pgm_read_byte(&f.gfx->glyph[i].xAdvance) * sz,
+                            t.getCursorY());
+            } else {
+                t.write('?');
+            }
+        } else {
+            t.write('?');
+        }
+    }
+}
+void printRU(TFT_eSPI& t, const char* s) {
+    printRUFace(t, s, RU_BODY);
+}
+void printRU16(TFT_eSPI& t, const char* s) {
+    printRUFace(t, s, RU_HEAD);
+}
+
+int textWidthRU(TFT_eSPI& t, const char* s) {
+    int pen = 0, right = 0;
+    const char* p = s;
+    while (p && *p) ruInk(t, RuText::next(&p), pen, right);
+    return right;
+}
+int textWidthRU16(TFT_eSPI& t, const char* s) {
+    int pen = 0, right = 0;
+    const char* p = s;
+    while (p && *p) ruInkFace(t, RuText::next(&p), pen, right, RU_HEAD);
+    return right;
+}
+
+template <size_t N>
+static uint8_t wrapIntoRU(TFT_eSPI& t, const char* text, int maxW,
+                          char lines[][N], uint8_t maxLines) {
+    // 640 for the compact 48-letter rows (RU lore runs past 320: the MESH
+    // card alone is 436 bytes, and strncpy was silently eating the end of
+    // the sentence before a single word ever got wrapped); the large
+    // panels' 80-letter form takes 1024, the same split wrapInto() uses
+    // for the EN face, scaled for two-byte letters.
+    char buf[N == 80 ? 1024 : 640];
+    strncpy(buf, text, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = 0;
+
+    uint8_t n = 0;
+    char lineBuf[N] = "";
+    char* word = strtok(buf, " ");
+    while (word) {
+        char trial[N];
+        if (lineBuf[0]) snprintf(trial, sizeof(trial), "%s %s", lineBuf, word);
+        else            snprintf(trial, sizeof(trial), "%s", word);
+        bool tooWide = lineBuf[0] &&
+                       (textWidthRU(t, trial) > maxW || strlen(trial) >= sizeof(lineBuf) - 1);
+        if (tooWide) {
+            if (n >= maxLines - 1) break;
+            strncpy(lines[n], lineBuf, sizeof(lines[n]) - 1); lines[n][sizeof(lines[n]) - 1] = 0; n++;
+            strncpy(lineBuf, word, sizeof(lineBuf) - 1); lineBuf[sizeof(lineBuf) - 1] = 0;
+        } else {
+            strncpy(lineBuf, trial, sizeof(lineBuf) - 1); lineBuf[sizeof(lineBuf) - 1] = 0;
+        }
+        word = strtok(nullptr, " ");
+    }
+    if (lineBuf[0] && n < maxLines) {
+        strncpy(lines[n], lineBuf, sizeof(lines[n]) - 1); lines[n][sizeof(lines[n]) - 1] = 0; n++;
+    }
+    return n;
+}
+uint8_t wrapTextRU(TFT_eSPI& t, const char* text, int maxW,
+                   char lines[][48], uint8_t maxLines) {
+    return wrapIntoRU<48>(t, text, maxW, lines, maxLines);
+}
+uint8_t wrapTextRU(TFT_eSPI& t, const char* text, int maxW,
+                   char lines[][80], uint8_t maxLines) {
+    return wrapIntoRU<80>(t, text, maxW, lines, maxLines);
 }
 
 }  // namespace Theme

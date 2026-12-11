@@ -487,21 +487,21 @@ static RowGroupId groupFor(SettingsRow r) {
 
 static const char* groupName(RowGroupId g) {
     switch (g) {
-        case RowGroupId::APPEARANCE: return "APPEARANCE";
-        case RowGroupId::BEHAVIOR:   return "BEHAVIOR";
-        case RowGroupId::SQUACHY:    return "SQUACHY";
-        case RowGroupId::DESK:       return "DESK";
-        case RowGroupId::SQUAD:      return "SQUAD";
-        case RowGroupId::FONTS:      return "TEXT SIZE";
-        case RowGroupId::ALERTS:     return "ALERT CARD";
-        case RowGroupId::WARDRIVE:   return "WARDRIVE";
-        case RowGroupId::JOURNAL:    return "FIELD JOURNAL";
+        case RowGroupId::APPEARANCE: return Theme::tr("APPEARANCE", "ВНЕШНОСТЬ");
+        case RowGroupId::BEHAVIOR:   return Theme::tr("BEHAVIOR", "ПОВЕДЕНИЕ");
+        case RowGroupId::SQUACHY:    return Theme::tr("SQUACHY", "ПОТСИ");
+        case RowGroupId::DESK:       return Theme::tr("DESK", "ЧАСЫ");
+        case RowGroupId::SQUAD:      return Theme::tr("SQUAD", "СКВАД");
+        case RowGroupId::FONTS:      return Theme::tr("TEXT SIZE", "РАЗМЕР ТЕКСТА");
+        case RowGroupId::ALERTS:     return Theme::tr("ALERT CARD", "КАРТОЧКА ТРЕВОГИ");
+        case RowGroupId::WARDRIVE:   return Theme::tr("WARDRIVE", "ВАРДРАЙВ");
+        case RowGroupId::JOURNAL:    return Theme::tr("FIELD JOURNAL", "ЖУРНАЛ ВСТРЕЧ");
 #if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
-        case RowGroupId::WATCH:      return "LORA";    // the T-Deck has the watch's LoRa rows and nothing else of the watch's
+        case RowGroupId::WATCH:      return Theme::tr("LORA", "LORA");    // the T-Deck has the watch's LoRa rows and nothing else of the watch's
 #else
-        case RowGroupId::WATCH:      return "WATCH";
+        case RowGroupId::WATCH:      return Theme::tr("WATCH", "ЧАСЫ");
 #endif
-        default:                     return "SYSTEM";
+        default:                     return Theme::tr("SYSTEM", "СИСТЕМА");
     }
 }
 
@@ -766,8 +766,8 @@ static const char* const PREVIEW_TEXT = "Squachy spotted a tracker tagging along
 #else
 static const char* const PREVIEW_TEXT = "Squachy spotted a tracker tagging along. Tap a row to see where it went.";
 #endif
-static const char* const PREVIEW_SAY  = "Like this?";
-static const char* const PREVIEW_PET  = "Me next!";
+static const char* const PREVIEW_SAY  = Theme::tr("Like this?", "Вот так?");
+static const char* const PREVIEW_PET  = Theme::tr("Me next!", "Я следующий!");
 static const int PREVIEW_CAP = 12;    // the "PREVIEW" caption's rows
 static int previewButtonH() { return Theme::dialogBtnH(24); }
 // TERMINAL MODE's LOG at the size FONTS > TERMINAL gives it: the same rule
@@ -812,7 +812,7 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
     t.setTextSize(1);
     t.setTextColor(Theme::CYAN, Theme::BG);
     t.setCursor(x0 + 5, y + 4);
-    static const char* const KIND[7] = { "MENUS", "TEXT", "BUTTONS", "BUBBLES", "XP TILES", "PETS", "TERMINAL" };
+    static const char* const KIND[7] = { Theme::tr("MENUS", "МЕНЮ"), Theme::tr("TEXT", "ТЕКСТ"), Theme::tr("BUTTONS", "КНОПКИ"), Theme::tr("BUBBLES", "ПУЗЫРИ"), Theme::tr("XP TILES", "ПЛАШКИ XP"), Theme::tr("PETS", "ПИТОМЦЫ"), "TERMINAL" };
     int8_t lo, hi;
     Theme::fontRange(t, s_previewKind, lo, hi);
     int8_t cur = Theme::fontDelta(s_previewKind);
@@ -821,7 +821,7 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
     char cap[40];
     if (Theme::fontHasFace(s_previewKind))
         snprintf(cap, sizeof cap, "PREVIEW  %s: %s, %s", KIND[(int)s_previewKind], Theme::fontStepName(cur),
-                 Theme::fontSmooth(s_previewKind) ? "SMOOTH" : "PIXEL");
+                 Theme::fontSmooth(s_previewKind) ? Theme::tr("SMOOTH", "ГЛАДКИЙ") : Theme::tr("PIXEL", "ПИКСЕЛЬ"));
     else
         snprintf(cap, sizeof cap, "PREVIEW  %s: %s", KIND[(int)s_previewKind], Theme::fontStepName(cur));
     t.print(cap);
@@ -832,13 +832,13 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
             const int rh = hgt - PREVIEW_CAP - 10;
             Theme::drawListRowPanel(t, ww - 2, sy, rh);
             Theme::menuFontOn(t, t.height() > t.width());
-            while (t.textWidth("ALERT FILTER") + t.textWidth("ALL") + 8 > ww - 34 && Theme::menuFontSmaller(t)) {}
+            while (t.textWidth(Theme::tr("ALERT FILTER", "ФИЛЬТР ТРЕВОГ")) + t.textWidth(Theme::tr("ALL", "ВСЕ")) + 8 > ww - 34 && Theme::menuFontSmaller(t)) {}
             t.setTextColor(Theme::AMBER, Theme::BG);
             t.setCursor(x0 + 8, sy + (rh - t.fontHeight()) / 2);
-            t.print("ALERT FILTER");
+            t.print(Theme::tr("ALERT FILTER", "ФИЛЬТР ТРЕВОГ"));
             t.setTextColor(Theme::WHITE, Theme::BG);
-            t.setCursor(x0 + ww - 18 - t.textWidth("ALL"), sy + (rh - t.fontHeight()) / 2);
-            t.print("ALL");
+            t.setCursor(x0 + ww - 18 - t.textWidth(Theme::tr("ALL", "ВСЕ")), sy + (rh - t.fontHeight()) / 2);
+            t.print(Theme::tr("ALL", "ВСЕ"));
             break;
         }
         case Settings::FontKind::TEXT: {
@@ -856,8 +856,8 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
             // A screen's own button and a window's, side by side.
             const int bh = previewButtonH(), gap = 8;
             const int bw = (ww - 16 - gap) / 2;
-            Theme::drawButton(t, x0 + 8, sy + 2, bw, bh, "[ GOT IT ]", false);
-            Theme::drawWin95Button(t, x0 + 8 + bw + gap, sy + 2, bw, bh, "YES", false);
+            Theme::drawButton(t, x0 + 8, sy + 2, bw, bh, Theme::tr("[ GOT IT ]", "[ ПОНЯЛ ]"), false);
+            Theme::drawWin95Button(t, x0 + 8 + bw + gap, sy + 2, bw, bh, Theme::tr("YES", "ДА"), false);
             break;
         }
         case Settings::FontKind::PETS:
@@ -910,10 +910,10 @@ static void sliderLabelFace(TFT_eSPI& t) { t.setTextFont(Theme::large() ? 2 : 1)
 static SliderGeom sliderGeom(TFT_eSPI& t, int w, int y, int hgt) {
     SliderGeom g;
     sliderLabelFace(t);
-    int labelW = t.textWidth("XP TILES");
+    int labelW = t.textWidth(Theme::tr("XP TILES", "ПЛАШКИ XP"));
     if (t.textWidth("TERMINAL") > labelW) labelW = t.textWidth("TERMINAL");
     t.setTextFont(2);
-    if (t.textWidth("BUBBLES") > labelW) labelW = t.textWidth("BUBBLES");
+    if (t.textWidth(Theme::tr("BUBBLES", "ПУЗЫРИ")) > labelW) labelW = t.textWidth(Theme::tr("BUBBLES", "ПУЗЫРИ"));
     labelW += 14;
     t.setTextFont(1);
     g.bh = hgt - 8;
@@ -926,6 +926,15 @@ static SliderGeom sliderGeom(TFT_eSPI& t, int w, int y, int hgt) {
     g.x1 = g.plusX - 8;
     return g;
 }
+// RU-aware print for settings rows: label/value chosen via Theme::tr().
+static void rowPrintAt(TFT_eSPI& t, const char* s) {
+    if (s && Theme::isRu(s)) Theme::printRU(t, s); else t.print(s);
+}
+static int rowPrintW(TFT_eSPI& t, const char* s) {
+    if (!s) return 0;
+    return Theme::isRu(s) ? Theme::textWidthRU(t, s) : t.textWidth(s);
+}
+
 static void drawFontRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                         Settings::FontKind k, uint16_t labelColor) {
     rowPanel(t, w, y, hgt);
@@ -944,7 +953,7 @@ static void drawFontRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     }
     t.setTextColor(labelColor, Theme::BG);
     t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(label);
+    rowPrintAt(t, label);
     t.setTextFont(1);
 
     Theme::drawWin95Button(t, g.minusX, g.by, g.bw, g.bh, "-", false, true);
@@ -1138,7 +1147,7 @@ static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     Theme::bodyFontOff(t);
 
     Theme::drawButton(t, okX, okY, okW, okH, ct->verb, false);
-    Theme::drawButton(t, cnX, cnY, cnW, cnH, "CANCEL", false);
+    Theme::drawButton(t, cnX, cnY, cnW, cnH, Theme::tr("CANCEL", "ОТМЕНА"), false);
 }
 
 void uiSettingsScroll(int delta) {
@@ -1195,15 +1204,15 @@ static void drawPinnedBack(TFT_eSPI& t, int screenW, int screenH) {
     if (s_page == SettingsPage::DESK) {
         const int half = w / 2;
         t.drawFastVLine(x + half, y + 4, h - 8, Theme::PURPLE);
-        t.setCursor(x + (half - t.textWidth("[ OK ]")) / 2, y + (h - t.fontHeight()) / 2);
-        t.print("[ OK ]");
-        t.setCursor(x + half + (half - t.textWidth("[ UP ]")) / 2, y + (h - t.fontHeight()) / 2);
-        t.print("[ UP ]");
+        t.setCursor(x + (half - t.textWidth(Theme::tr("[ OK ]", "[ ОК ]"))) / 2, y + (h - t.fontHeight()) / 2);
+        t.print(Theme::tr("[ OK ]", "[ ОК ]"));
+        t.setCursor(x + half + (half - t.textWidth(Theme::tr("[ UP ]", "[ ВВЕРХ ]"))) / 2, y + (h - t.fontHeight()) / 2);
+        t.print(Theme::tr("[ UP ]", "[ ВВЕРХ ]"));
         return;
     }
-    const char* lbl = (s_page == SettingsPage::MAIN) ? "[ BACK ]" : "[ UP ]";
-    t.setCursor(x + (w - t.textWidth(lbl)) / 2, y + (h - t.fontHeight()) / 2);
-    t.print(lbl);
+    const char* lbl = (s_page == SettingsPage::MAIN) ? Theme::tr("[ BACK ]", "[ НАЗАД ]") : Theme::tr("[ UP ]", "[ ВВЕРХ ]");
+    t.setCursor(x + (w - rowPrintW(t, lbl)) / 2, y + (h - t.fontHeight()) / 2);
+    rowPrintAt(t, lbl);
 }
 
 bool uiSettingsTapPinnedOk(int x, int y, int screenW, int screenH) {
@@ -1226,7 +1235,7 @@ static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g) {
     t.setTextSize(Theme::uiTextSize(t, 1));
     t.setTextColor(groupColor(g), Theme::BG);
     t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(groupName(g));
+    rowPrintAt(t, groupName(g));
 }
 
 // `compact` drops the row text from size 2 to size 1. Used in portrait,
@@ -1284,7 +1293,7 @@ static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     Theme::bodyFontOn(t);
     t.setTextColor(labelColor, Theme::BG);
     t.setCursor(8, y + 2);
-    t.print(label);
+    rowPrintAt(t, label);
     const int lineY = y + 2 + t.fontHeight() + 1;
     Theme::bodyFontOff(t);
 
@@ -1294,11 +1303,11 @@ static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     if (vs < 1) vs = 1;
     if (vs > 4) vs = 4;
     Theme::menuFontSized(t, vs);
-    while (vs > 2 && value && t.textWidth(value) > w - 18 - 8 - 2 * (t.textWidth(">") + 4)) Theme::menuFontSized(t, --vs);
+    while (vs > 2 && value && rowPrintW(t, value) > w - 18 - 8 - 2 * (t.textWidth(">") + 4)) Theme::menuFontSized(t, --vs);
     const int chev = t.textWidth(">");
     const int lo = 8 + chev + 4;
     const int hi = w - 18 - chev - 4;
-    const int vw = value ? t.textWidth(value) : 0;
+    const int vw = value ? rowPrintW(t, value) : 0;
     // Centred between the arrows rather than in the row, so the longest name
     // still cannot slide underneath one of them.
     int vx = lo + ((hi - lo) - vw) / 2;
@@ -1306,7 +1315,7 @@ static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     if (value) {
         t.setTextColor(Theme::WHITE, Theme::BG);
         t.setCursor(vx, lineY);
-        t.print(value);
+        rowPrintAt(t, value);
     }
     t.setTextColor(Theme::PURPLE, Theme::BG);
     if (cycles) { t.setCursor(8, lineY); t.print("<"); }
@@ -1329,19 +1338,19 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     // half again as tall. FONTS > MENUS moves both; a row the bigger size
     // would run off the screen steps back down, label and value together.
     Theme::menuFontOn(t, compact);
-    while (t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 8 - 18
+    while (rowPrintW(t, label) + (value ? rowPrintW(t, value) + 8 : 0) > w - 8 - 18
            && Theme::menuFontSmaller(t)) {}
     t.setTextColor(danger ? Theme::RED : labelColor, Theme::BG);
     t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(label);
+    rowPrintAt(t, label);
     if (value) {
         t.setTextColor(Theme::WHITE, Theme::BG);
-        int vw = t.textWidth(value);
+        int vw = rowPrintW(t, value);
         // 18px, not 8px, reserved on the right -- leaves room for the
         // scroll indicator without it overlapping right-aligned value
         // text.
         t.setCursor(w - 18 - vw, y + (hgt - t.fontHeight()) / 2);
-        t.print(value);
+        rowPrintAt(t, value);
     }
     t.setTextFont(1);
 }
@@ -1376,7 +1385,7 @@ static const char* stepperValue(SettingsRow r, char* buf, size_t n) {
 static void stepperLayout(TFT_eSPI& t, int w, int y, int hgt, bool compact, const char* value,
                           int& minusX, int& plusX, int& valX, int& bw, int& bh, int& by) {
     Theme::menuFontOn(t, compact);
-    const int vw = t.textWidth(value);
+    const int vw = rowPrintW(t, value);
     t.setTextFont(1);
     bh = hgt - 4;
     bw = bh + 10;
@@ -1393,7 +1402,7 @@ static void drawStepperRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     Theme::menuFontOn(t, compact);
     t.setTextColor(Theme::WHITE, Theme::BG);
     t.setCursor(vx, y + (hgt - t.fontHeight()) / 2);
-    t.print(value);
+    rowPrintAt(t, value);
     t.setTextFont(1);
     Theme::drawWin95Button(t, mx, by, bw, bh, "-", false, true);
     Theme::drawWin95Button(t, px, by, bw, bh, "+", false, true);
@@ -1403,96 +1412,97 @@ static void drawStepperRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
 // Fills in what a row actually shows. valBuf is scratch space for
 // rows that need to format a number — only valid for the duration of
 // the caller's own loop iteration, not held onto afterward.
+
 static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, size_t valBufN,
                        const char*& label, const char*& value, bool& danger) {
     danger = false;
     value  = nullptr;
     switch (r) {
         case SettingsRow::THEME:
-            label = "THEME"; value = Theme::kPalettes[Settings::paletteIndex()].name;
+            label = Theme::tr("THEME", "ТЕМА"); value = Theme::kPalettes[Settings::paletteIndex()].name;
             break;
         case SettingsRow::SYSTEM:
-            label = "SYSTEM"; value = OtaCore::availableVersion()[0] ? "UPDATE >" : ">";
+            label = Theme::tr("SYSTEM", "СИСТЕМА"); value = OtaCore::availableVersion()[0] ? Theme::tr("UPDATE >", "ОБНОВА >") : ">";
             break;
         // The tracking rows. Their whole reason to exist is naming the thing,
         // so the value is the target's own label rather than a state word.
         case SettingsRow::WATCH_TARGET:
-            label = "WATCHING"; value = s_watchLabel;
+            label = Theme::tr("WATCHING", "СЛЕЖУ"); value = s_watchLabel;
             break;
         case SettingsRow::HUNT_TARGET:
-            label = "HUNTING"; value = s_huntLabel;
+            label = Theme::tr("HUNTING", "ОХОЧУСЬ"); value = s_huntLabel;
             break;
         case SettingsRow::BACKGROUND:
-            label = "BACKGROUND"; value = Settings::backgroundName(Settings::background());
+            label = Theme::tr("BACKGROUND", "ФОН"); value = Settings::backgroundName(Settings::background());
             break;
         case SettingsRow::DESK_OPEN:
-            label = "OPEN DESK"; value = ">";
+            label = Theme::tr("OPEN DESK", "ОТКРЫТЬ ЧАСЫ"); value = ">";
             break;
         case SettingsRow::DESK_BACKGROUND:
-            label = "BACKGROUND"; value = Settings::backgroundName(Settings::deskBackground());
+            label = Theme::tr("BACKGROUND", "ФОН"); value = Settings::backgroundName(Settings::deskBackground());
             break;
         case SettingsRow::CLOCK_FONT:
-            label = "CLOCK FONT"; value = Settings::clockFontName();
+            label = Theme::tr("CLOCK FONT", "ШРИФТ ЧАСОВ"); value = Settings::clockFontName();
             break;
         case SettingsRow::CLOCK_SIZE:
-            label = "CLOCK SIZE"; value = Settings::clockSizeName();
+            label = Theme::tr("CLOCK SIZE", "РАЗМЕР ЧАСОВ"); value = Settings::clockSizeName();
             break;
         case SettingsRow::CLOCK_BACKDROP:
-            label = "CLOCK BG"; value = Settings::clockBackdropName();
+            label = Theme::tr("CLOCK BG", "ФОН ЧАСОВ"); value = Settings::clockBackdropName();
             break;
         case SettingsRow::CLOCK_FORMAT:
-            label = "CLOCK FORMAT"; value = Settings::clock24Hour() ? "24 HOUR" : "12 HOUR";
+            label = Theme::tr("CLOCK FORMAT", "ФОРМАТ ЧАСОВ"); value = Settings::clock24Hour() ? Theme::tr("24 HOUR", "24 ЧАСА") : Theme::tr("12 HOUR", "12 ЧАСОВ");
             break;
         case SettingsRow::DESK_ALERT:
             label = "DESK ALERT"; value = Settings::deskAlertName();
             break;
 #if SQUACH_MESH
         case SettingsRow::DESK_SQUAD:
-            label = "SQUAD ON DESK"; value = Settings::deskSquad() ? "ON" : "OFF";
+            label = Theme::tr("SQUAD ON DESK", "СКВАД НА ЧАСАХ"); value = Settings::deskSquad() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::DESK_CROWD:
-            label = "HOW MANY"; value = Settings::deskCrowdLabel();
+            label = Theme::tr("HOW MANY", "СКОЛЬКО"); value = Settings::deskCrowdLabel();
             break;
         // With one visitor. A crowd of them always chats, as on the main screen.
         case SettingsRow::DESK_VISIT:
-            label = "VISITOR"; value = Settings::deskFullVisit() ? "FULL VISIT" : "CHATS";
+            label = Theme::tr("VISITOR", "ГОСТЬ"); value = Settings::deskFullVisit() ? Theme::tr("FULL VISIT", "ПОЛНЫЙ ВИЗИТ") : Theme::tr("CHATS", "БОЛТАЕТ");
             break;
 #endif
         case SettingsRow::BACKGROUND_LOCK:
-            label = "LOCK BACKGROUND"; value = Settings::backgroundLocked() ? "ON" : "OFF";
+            label = Theme::tr("LOCK BACKGROUND", "ЗАКРЕПИТЬ ФОН"); value = Settings::backgroundLocked() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::BRIGHTNESS:
-            label = "BRIGHT"; value = stepperValue(r, valBuf, valBufN);
+            label = Theme::tr("BRIGHT", "ЯРКОСТЬ"); value = stepperValue(r, valBuf, valBufN);
             break;
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_VOLUME:
-            label = "VOLUME"; value = stepperValue(r, valBuf, valBufN);
+            label = Theme::tr("VOLUME", "ГРОМКОСТЬ"); value = stepperValue(r, valBuf, valBufN);
             break;
 #endif
         case SettingsRow::INVERT:
-            label = "INVERT COLORS"; value = Settings::inverted() ? "ON" : "OFF";
+            label = Theme::tr("INVERT COLORS", "ИНВЕРСИЯ"); value = Settings::inverted() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::RGB_SWAP:
-            label = "COLOR ORDER"; value = Settings::rgbSwapped() ? "SWAPPED" : "NORMAL";
+            label = Theme::tr("COLOR ORDER", "ПОРЯДОК ЦВЕТОВ"); value = Settings::rgbSwapped() ? Theme::tr("SWAPPED", "ОБРАТНЫЙ") : Theme::tr("NORMAL", "ОБЫЧНЫЙ");
             break;
         case SettingsRow::ROTATION_LOCK:
-            label = "ROTATION LOCK"; value = Settings::rotationLocked() ? "ON" : "OFF";
+            label = Theme::tr("ROTATION LOCK", "БЛОК ПОВОРОТА"); value = Settings::rotationLocked() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::BORING_MODE:
-            label = "TERMINAL MODE"; value = Settings::boringMode() ? "ON" : "OFF";
+            label = Theme::tr("TERMINAL MODE", "ТЕРМИНАЛЬНЫЙ РЕЖИМ"); value = Settings::boringMode() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::CONFIDENCE:
-            label = "ALERT FILTER"; value = Settings::minConfidenceLabel();
+            label = Theme::tr("ALERT FILTER", "ФИЛЬТР ТРЕВОГ"); value = Settings::minConfidenceLabel();
             break;
         case SettingsRow::AUTO_QUIET:
-            label = "AUTO SNOOZE"; value = Settings::autoQuietLabel();
+            label = Theme::tr("AUTO SNOOZE", "АВТОТИШИНА"); value = Settings::autoQuietLabel();
             break;
 #if defined(CROWPANEL7)
         case SettingsRow::BUZZER:
             // NEW ONLY rather than ON: the value says what the switch does,
             // the way AT BOOT and AFTER 5 do, so nobody expects a beep per
             // alert. The rules are in crowpanel7_buzzer.h.
-            label = "BUZZER"; value = Settings::buzzerOn() ? "NEW ONLY" : "OFF";
+            label = Theme::tr("BUZZER", "ПИЩАЛКА"); value = Settings::buzzerOn() ? Theme::tr("NEW ONLY", "ЛИШЬ НОВЫЕ") : Theme::tr("OFF", "ВЫКЛ");
             break;
 #endif
 #if SQW_SOUND_ROWS
@@ -1500,14 +1510,14 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // ALERTS is a new device, a watch-list hit and a low battery; ALL
             // adds the squad, the throws, the pets and the lamp's cable. The
             // rules are in sound.h.
-            label = "SOUND"; value = Settings::soundModeName();
+            label = Theme::tr("SOUND", "ЗВУК"); value = Settings::soundModeName();
             break;
 #endif
 #if SQW_WIFI_5G
         case SettingsRow::WIFI_BANDS:
             // Short values: the label and its value share 240px in portrait
             // at size 2, the squeeze TYPE FILTER below is named for.
-            label = "WIFI BANDS"; value = Settings::wifi5() ? "2.4+5" : "2.4";
+            label = Theme::tr("WIFI BANDS", "ДИАПАЗОНЫ"); value = Settings::wifi5() ? "2.4+5" : "2.4";
             break;
 #endif
         case SettingsRow::DETECTION_FILTER:
@@ -1517,13 +1527,13 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // confirmed with the emulator before ever touching
             // hardware. Shortened here only; the destination screen
             // keeps the full name in its title bar.
-            label = "TYPE FILTER";
+            label = Theme::tr("TYPE FILTER", "ТИПЫ");
             snprintf(valBuf, valBufN, "%u/%u", (unsigned)Settings::enabledTypeCount(),
                      (unsigned)CATALOGUE_N);
             value = valBuf;
             break;
         case SettingsRow::MY_ALERTS:
-            label = "MY ALERTS";
+            label = Theme::tr("MY ALERTS", "МОИ АЛЕРТЫ");
             snprintf(valBuf, valBufN, "%u", (unsigned)MyAlerts::count());
             value = valBuf;
             break;
@@ -1532,52 +1542,52 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // itself is shortened for the same reason TYPE FILTER above is
             // -- the full name collides with its own value on the 240px
             // portrait rotation at this row's size-2 text.
-            label = "IGNORED";
+            label = Theme::tr("IGNORED", "ИГНОР");
             snprintf(valBuf, valBufN, "%u", (unsigned)IgnoreList::count());
             value = valBuf;
             break;
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
         case SettingsRow::BOARD_BATTERY:
-            label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
+            label = Theme::tr("BATTERY", "БАТАРЕЯ"); boardBatteryLine(valBuf, valBufN); value = valBuf;
             break;
 #endif
 #if defined(TWATCH_S3)
         case SettingsRow::WATCH_BATTERY:
-            label = "BATTERY"; twatchBatteryLine(valBuf, valBufN); value = valBuf;
+            label = Theme::tr("BATTERY", "БАТАРЕЯ"); twatchBatteryLine(valBuf, valBufN); value = valBuf;
             break;
         case SettingsRow::WATCH_RADIO:
-            label = "RADIOS"; value = Settings::radioDutyName(Settings::radioDutyRaw());
+            label = Theme::tr("RADIOS", "РАДИО"); value = Settings::radioDutyName(Settings::radioDutyRaw());
             break;
         case SettingsRow::WATCH_LISTEN:
-            label = "BLE LISTEN"; snprintf(valBuf, valBufN, "%u%%", (unsigned)Settings::bleListenRaw()); value = valBuf;
+            label = Theme::tr("BLE LISTEN", "BLE СЛУШАЮ"); snprintf(valBuf, valBufN, "%u%%", (unsigned)Settings::bleListenRaw()); value = valBuf;
             break;
         case SettingsRow::WATCH_IDLE_CPU:
-            label = "SLEEP CPU"; snprintf(valBuf, valBufN, "%u MHz", (unsigned)Settings::idleCpuMhzRaw()); value = valBuf;
+            label = Theme::tr("SLEEP CPU", "ЦПУ ВО СНЕ"); snprintf(valBuf, valBufN, "%u MHz", (unsigned)Settings::idleCpuMhzRaw()); value = valBuf;
             break;
         case SettingsRow::WATCH_BUZZ:
-            label = "BUZZ"; value = Settings::buzzModeName();
+            label = Theme::tr("BUZZ", "ЖУЖЖАНИЕ"); value = Settings::buzzModeName();
             break;
         case SettingsRow::WATCH_SETTINGS:
-            label = "WATCH SETTINGS"; value = ">";
+            label = Theme::tr("WATCH SETTINGS", "НАСТРОЙКИ ЧАСОВ"); value = ">";
             break;
         case SettingsRow::WATCH_TEMP:
-            label = "CHIP TEMP"; snprintf(valBuf, valBufN, "%d C", twatchChipC()); value = valBuf;
+            label = Theme::tr("CHIP TEMP", "ТЕМП ЧИПА"); snprintf(valBuf, valBufN, "%d C", twatchChipC()); value = valBuf;
             break;
         case SettingsRow::WARDRIVE_PAGE:
         case SettingsRow::WATCH_WARDRIVE: {
             // OFF, or what it is doing: finding the GPS, waiting for a fix, or
             // logging, with how many sightings are kept.
-            label = "WARDRIVE";
+            label = Theme::tr("WARDRIVE", "ВАРДРАЙВ");
             const uint8_t g = twatchGpsState();
-            if (!Wardrive::enabled())  value = "OFF";
-            else if (g == 4)           value = "GPS RESTING";
-            else if (g <= 1)           value = "GPS STARTING";
-            else if (g == 2)           value = "NO FIX YET";
+            if (!Wardrive::enabled())  value = Theme::tr("OFF", "ВЫКЛ");
+            else if (g == 4)           value = Theme::tr("GPS RESTING", "GPS ОТДЫХАЕТ");
+            else if (g <= 1)           value = Theme::tr("GPS STARTING", "GPS СТАРТУЕТ");
+            else if (g == 2)           value = Theme::tr("NO FIX YET", "НЕТ ФИКСА");
             else { snprintf(valBuf, valBufN, "ON  %lu", (unsigned long)Wardrive::count()); value = valBuf; }
             break;
         }
         case SettingsRow::WATCH_QUIET_TAGS:
-            label = "TAGS + RINGS"; value = Settings::quietTrackers() ? "LOG ONLY" : "ALERT";
+            label = Theme::tr("TAGS + RINGS", "МЕТКИ+КОЛЬЦА"); value = Settings::quietTrackers() ? Theme::tr("LOG ONLY", "ТОЛЬКО ЛОГ") : Theme::tr("ALERT", "ТРЕВОГА");
             break;
 #endif
         // The LoRa rows: the watch's and the T-Deck's (the T-Deck lists them on
@@ -1585,33 +1595,33 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         // they fell through to "?" on the T-Deck (2026-10-13).
 #if SQUACH_LORA
         case SettingsRow::WATCH_LORA:
-            label = "LORA"; value = Settings::loraListenName();
+            label = Theme::tr("LORA", "LORA"); value = Settings::loraListenName();
             break;
         case SettingsRow::WATCH_LORA_CHATS: {
-            label = "LORA CHATS";
+            label = Theme::tr("LORA CHATS", "LORA ЧАТЫ");
             const uint16_t u = uiLoraChatUnread();
             if (u) { snprintf(valBuf, valBufN, "%u NEW", (unsigned)u); value = valBuf; }
-            else value = "OPEN";
+            else value = Theme::tr("OPEN", "ОТКРЫТЬ");
             break;
         }
         case SettingsRow::LORA_TX:
-            label = "LORA TX"; value = Settings::loraTxName();
+            label = Theme::tr("LORA TX", "LORA TX"); value = Settings::loraTxName();
             break;
 #endif
 #if defined(CYD_GPS)
         case SettingsRow::WARDRIVE_PAGE:
         case SettingsRow::WATCH_WARDRIVE:
             // OFF, or what stands between it and a row, or the rows written.
-            label = "WARDRIVE";
+            label = Theme::tr("WARDRIVE", "ВАРДРАЙВ");
             switch (Wardrive::sdState(millis())) {
-                case Wardrive::SdState::OFF:             value = "OFF"; break;
-                case Wardrive::SdState::NO_CARD:         value = "NO CARD"; break;
-                case Wardrive::SdState::LOW_MEMORY:      value = "LOW MEMORY"; break;
+                case Wardrive::SdState::OFF:             value = Theme::tr("OFF", "ВЫКЛ"); break;
+                case Wardrive::SdState::NO_CARD:         value = Theme::tr("NO CARD", "НЕТ КАРТЫ"); break;
+                case Wardrive::SdState::LOW_MEMORY:      value = Theme::tr("LOW MEMORY", "МАЛО ПАМЯТИ"); break;
 #if defined(CARDPUTER_ADV)
                 // Why it is waiting: NO GPS, FINDING 3 SATS.
                 case Wardrive::SdState::WAITING_FOR_FIX: value = Gnss::status(millis(), valBuf, valBufN); break;
 #else
-                case Wardrive::SdState::WAITING_FOR_FIX: value = "WAITING FOR FIX"; break;
+                case Wardrive::SdState::WAITING_FOR_FIX: value = Theme::tr("WAITING FOR FIX", "ЖДУ ФИКС"); break;
 #endif
                 case Wardrive::SdState::LOGGING:
                     snprintf(valBuf, valBufN, "ON  %lu", (unsigned long)Wardrive::written());
@@ -1622,24 +1632,24 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #endif
 #if defined(CARDPUTER_ADV) && defined(CYD_GPS)
         case SettingsRow::WARDRIVE_SOUND:
-            label = "WARDRIVE SOUND"; value = Wardrive::soundOn() ? "ON" : "OFF";
+            label = Theme::tr("WARDRIVE SOUND", "ЗВУК ВАРДРАЙВА"); value = Wardrive::soundOn() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
 #endif
 #if SQUACH_MESH
         // ---- the FIELD JOURNAL ------------------------------------------------
         case SettingsRow::JOURNAL:
-            label = "FIELD JOURNAL";
+            label = Theme::tr("FIELD JOURNAL", "ЖУРНАЛ ВСТРЕЧ");
             snprintf(valBuf, valBufN, "%u/%u MET", (unsigned)Encounters::kindsMet(), (unsigned)Encounters::Kind::COUNT);
             value = valBuf;
             break;
         case SettingsRow::ENCOUNTERS:
             // Named in full where it sits among other things.
-            label = s_page == SettingsPage::JOURNAL ? "ENCOUNTERS" : "RANDOM ENCOUNTERS"; value = Encounters::levelName();
+            label = s_page == SettingsPage::JOURNAL ? Theme::tr("ENCOUNTERS", "ВСТРЕЧИ") : Theme::tr("RANDOM ENCOUNTERS", "СЛУЧАЙНЫЕ ВСТРЕЧИ"); value = Encounters::levelName();
             break;
         case SettingsRow::FREE_ROLL:
-            label = "FREE ROLL";
-            if (Encounters::level() == 0)      value = "OFF";
-            else if (Encounters::freeReady())  value = "READY";
+            label = Theme::tr("FREE ROLL", "СВОБОДНЫЙ БРОСОК");
+            if (Encounters::level() == 0)      value = Theme::tr("OFF", "ВЫКЛ");
+            else if (Encounters::freeReady())  value = Theme::tr("READY", "ГОТОВ");
             else {
                 const unsigned m = Encounters::freeInMin();
                 snprintf(valBuf, valBufN, "IN %uH %02uM", m / 60, m % 60);
@@ -1678,7 +1688,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #if defined(TWATCH_S3)
             {
                 const uint8_t g = twatchGpsState();
-                if (g == 0)      value = "OFF";
+                if (g == 0)      value = Theme::tr("OFF", "ВЫКЛ");
                 else if (g == 4) value = "RESTING";
                 else if (g == 1) value = "STARTING";
                 else             value = Gnss::status(millis(), valBuf, valBufN);
@@ -1711,7 +1721,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = WigleUp::status(valBuf, valBufN);
             break;
         case SettingsRow::WD_AUTO:
-            label = "AUTO UPLOAD"; value = WigleUp::autoOn() ? "ON CHARGER" : "OFF";
+            label = "AUTO UPLOAD"; value = WigleUp::autoOn() ? "ON CHARGER" : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::WD_KEY:
             label = "WIGLE KEY";
@@ -1738,10 +1748,10 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #endif
 #endif
         case SettingsRow::EXT_SCREEN:
-            label = "EXT SCREEN"; value = Settings::extScreen() ? "ON" : "OFF";
+            label = Theme::tr("EXT SCREEN", "ВНЕШНИЙ ЭКРАН"); value = Settings::extScreen() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::PRIVACY:
-            label = "PRIVACY MODE"; value = Settings::privacyMode() ? "ON" : "OFF";
+            label = Theme::tr("PRIVACY MODE", "РЕЖИМ ТАЙНЫ"); value = Settings::privacyMode() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
 #if defined(SENSE_CYD_APP)
         case SettingsRow::SENSING:
@@ -1749,11 +1759,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
 #endif
         case SettingsRow::CHARGE_MODE:
-            label = "CHARGE MODE"; value = "START";
+            label = Theme::tr("CHARGE MODE", "РЕЖИМ ЗАРЯДКИ"); value = Theme::tr("START", "СТАРТ");
             break;
         case SettingsRow::LAST_RUN: {
             // The boot before this one: how long it ran before it stopped.
-            label = "LAST RUN";
+            label = Theme::tr("LAST RUN", "ПРОШЛЫЙ ЗАПУСК");
             uint16_t b[2], m[2];
             const uint8_t n = Settings::runHistory(b, m, 2);
             if (n < 2) value = "--";
@@ -1761,62 +1771,62 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         }
         case SettingsRow::POWER_SAVER:
-            label = "POWER SAVER"; value = Settings::powerSaver() ? "ON" : "OFF";
+            label = Theme::tr("POWER SAVER", "ЭНЕРГОСБЕР"); value = Settings::powerSaver() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::STATUS_LIGHT:
-            label = "STATUS LIGHT"; value = Settings::lightOn() ? "ON" : "OFF";
+            label = Theme::tr("STATUS LIGHT", "ПОДСВЕТКА"); value = Settings::lightOn() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::SECURITY:
-            label = "SECURITY"; value = Security::enabled() ? "PIN ON" : "OFF";
+            label = Theme::tr("SECURITY", "БЕЗОПАСНОСТЬ"); value = Security::enabled() ? Theme::tr("PIN ON", "ПИН ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::CALIBRATE:
 #if defined(TAB5)
             label = "SCREEN CHECK";
 #else
-            label = "CALIBRATE TOUCH";
+            label = Theme::tr("CALIBRATE TOUCH", "КАЛИБРОВКА");
 #endif
             break;
         case SettingsRow::CHECK_COLORS:
-            label = "CHECK COLORS";
+            label = Theme::tr("CHECK COLORS", "ПРОВЕРКА ЦВЕТА");
             break;
         case SettingsRow::DIAGNOSTICS:
-            label = "DIAGNOSTICS";
+            label = Theme::tr("DIAGNOSTICS", "ДИАГНОСТИКА");
             break;
         case SettingsRow::UPDATE_FIRMWARE:
             // The row names the newer version when one is known, so the boot
             // check and a member's hello have somewhere to point.
-            label = "UPDATE FIRMWARE";
+            label = Theme::tr("UPDATE FIRMWARE", "ОБНОВЛЕНИЕ");
             if (OtaCore::availableVersion()[0]) { snprintf(valBuf, valBufN, "v%s >", OtaCore::availableVersion()); value = valBuf; }
             else value = ">";
             break;
         case SettingsRow::UPDATE_CHECK:
-            label = "UPDATE CHECK"; value = Settings::updateCheck() ? "AT BOOT" : "OFF";
+            label = Theme::tr("UPDATE CHECK", "ПРОВЕРКА ОБНОВ"); value = Settings::updateCheck() ? Theme::tr("AT BOOT", "ПРИ СТАРТЕ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::WIFI_NETWORKS:
-            label = "WIFI NETWORKS";
+            label = Theme::tr("WIFI NETWORKS", "WIFI СЕТИ");
             if (OtaWifi::savedCount()) { snprintf(valBuf, valBufN, "%u SAVED >", (unsigned)OtaWifi::savedCount()); value = valBuf; }
-            else value = "NONE >";
+            else value = Theme::tr("NONE >", "НЕТ >");
             break;
         case SettingsRow::TIME_ZONE:
             // Two arrows like BRIGHT's minus and plus: the left half of the
             // row steps west, the right half east, so going one past your
             // zone is one tap back rather than a lap of the world.
-            label = "ZONE <  >"; value = Settings::timeZoneName();
+            label = Theme::tr("ZONE <  >", "ПОЯС <  >"); value = Settings::timeZoneName();
             break;
         case SettingsRow::REPLAY_INTRO:
-            label = "REPLAY INTRO";
+            label = Theme::tr("REPLAY INTRO", "ПОВТОР ИНТРО");
             break;
         case SettingsRow::SHOW_OFF:
-            label = "SHOW OFF";
+            label = Theme::tr("SHOW OFF", "ВЫКЛ ПОКАЗ");
             break;
         case SettingsRow::SHADES_COLOR:
-            label = "SHADES COLOR"; value = Squachy::shadesColorName();
+            label = Theme::tr("SHADES COLOR", "ЦВЕТ ОЧКОВ"); value = Squachy::shadesColorName();
             break;
         // "SIZE" rather than "SQUACHY SIZE": this row is already under the
         // SQUACHY heading, and the longer label plus "MEDIUM" overruns a
         // 240px portrait row by two pixels at text size 2.
         case SettingsRow::SQUACHY_SIZE:
-            label = "SIZE"; value = Settings::squachySizeLabel();
+            label = Theme::tr("SIZE", "РАЗМЕР"); value = Settings::squachySizeLabel();
             break;
 #if SQUACH_MESH
         case SettingsRow::SQUACHY_NAME: {
@@ -1825,7 +1835,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // this row cannot disagree with the nameplate. There used to be
             // a second row, NICKNAME, cycling the curated list on its own;
             // once a name was typed it changed something nothing showed.
-            label = "NAME";
+            label = Theme::tr("NAME", "ИМЯ");
             value = Squachy::nickname();
             break;
         }
@@ -1836,7 +1846,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #endif
         case SettingsRow::OUTFIT:
         case SettingsRow::PET:
-            label = r == SettingsRow::OUTFIT ? "OUTFIT" : "PET";
+            label = r == SettingsRow::OUTFIT ? Theme::tr("OUTFIT", "КОСТЮМ") : Theme::tr("PET", "ПИТОМЕЦ");
             if (Squachy::jailed()) {
                 // Serving time: both rows say how long, and neither moves.
                 const uint32_t left = (Squachy::jailLeftMs() + 999) / 1000;
@@ -1851,26 +1861,26 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             }
             break;
         case SettingsRow::BANTER:
-            label = "BANTER";
+            label = Theme::tr("BANTER", "БОЛТОВНЯ");
             value = Settings::banterName();
             break;
         case SettingsRow::DET_STYLE:
-            label = "DETECTIONS";
-            value = Settings::detXp() ? "XP" : "CLASSIC";
+            label = Theme::tr("DETECTIONS", "ПОИСК");
+            value = Settings::detXp() ? "XP" : Theme::tr("CLASSIC", "КЛАССИКА");
             break;
         case SettingsRow::LAVA_LAMP:
             label = "LAVA LAMP";
-            value = Settings::lavaLamp() ? "ON" : "OFF";
+            value = Settings::lavaLamp() ? Theme::tr("ON", "ВКЛ") : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::SEASONAL:
             label = "SEASONAL";
-            value = Settings::seasonal() ? "AUTO" : "OFF";
+            value = Settings::seasonal() ? "AUTO" : Theme::tr("OFF", "ВЫКЛ");
             break;
         case SettingsRow::VIEW_DIARY:
             label = "SQUACHY'S DIARY";
             break;
         case SettingsRow::BINGO: {
-            label = "BINGO";
+            label = Theme::tr("BINGO", "БИНГО");
             static char bingoVal[12];
             snprintf(bingoVal, sizeof bingoVal, "%u/16 >", (unsigned)Bingo::markedCount());
             value = bingoVal;
@@ -1892,19 +1902,19 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = ">";
             break;
         case SettingsRow::RESET_STATS:
-            label = "RESET STATS";
+            label = Theme::tr("RESET STATS", "СБРОС СТАТЫ");
             snprintf(valBuf, valBufN, "%lu total", (unsigned long)eng.lifetimeTotal());
             value = valBuf;
             danger = true;
             break;
         case SettingsRow::APPEARANCE:
-            label = "APPEARANCE"; value = ">";
+            label = Theme::tr("APPEARANCE", "ВНЕШНОСТЬ"); value = ">";
             break;
         case SettingsRow::AURA:
-            label = "AURA"; value = Settings::auraShown() ? "LIT" : "OUT";
+            label = Theme::tr("AURA", "АУРА"); value = Settings::auraShown() ? Theme::tr("LIT", "ГОРИТ") : Theme::tr("OUT", "НЕТ");
             break;
         case SettingsRow::FONTS:
-            label = "FONTS"; value = ">";
+            label = Theme::tr("FONTS", "ШРИФТЫ"); value = ">";
             break;
         case SettingsRow::ALERT_CARD:
             label = "ALERT CARD"; value = ">";
@@ -1913,21 +1923,21 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "STYLE"; value = AlertSkin::name(Settings::alertSkin());
             break;
         case SettingsRow::ALERT_MOTION:
-            label = "OPEN WITH ANIMATION"; value = Settings::alertAnimate() ? "YES" : "NO";
+            label = "OPEN WITH ANIMATION"; value = Settings::alertAnimate() ? Theme::tr("YES", "ДА") : "NO";
             break;
         case SettingsRow::ALERT_DESK:
-            label = "SUNSET BEHIND"; value = Settings::alertSunset() ? "YES" : "NO";
+            label = "SUNSET BEHIND"; value = Settings::alertSunset() ? Theme::tr("YES", "ДА") : "NO";
             break;
-        case SettingsRow::FONT_MENUS:   label = "MENUS";   value = nullptr; break;
-        case SettingsRow::FONT_TEXT:    label = "TEXT";    value = nullptr; break;
-        case SettingsRow::FONT_BUTTONS: label = "BUTTONS"; value = nullptr; break;
-        case SettingsRow::FONT_BUBBLES: label = "BUBBLES"; value = nullptr; break;
-        case SettingsRow::FONT_XP:      label = "XP TILES"; value = nullptr; break;
-        case SettingsRow::FONT_PETS:    label = "PETS"; value = nullptr; break;
+        case SettingsRow::FONT_MENUS:   label = Theme::tr("MENUS", "МЕНЮ");   value = nullptr; break;
+        case SettingsRow::FONT_TEXT:    label = Theme::tr("TEXT", "ТЕКСТ");    value = nullptr; break;
+        case SettingsRow::FONT_BUTTONS: label = Theme::tr("BUTTONS", "КНОПКИ"); value = nullptr; break;
+        case SettingsRow::FONT_BUBBLES: label = Theme::tr("BUBBLES", "ПУЗЫРИ"); value = nullptr; break;
+        case SettingsRow::FONT_XP:      label = Theme::tr("XP TILES", "ПЛАШКИ XP"); value = nullptr; break;
+        case SettingsRow::FONT_PETS:    label = Theme::tr("PETS", "ПИТОМЦЫ"); value = nullptr; break;
         case SettingsRow::FONT_TERMINAL: label = "TERMINAL"; value = nullptr; break;
-        case SettingsRow::FONT_PREVIEW: label = "PREVIEW"; value = nullptr; break;
+        case SettingsRow::FONT_PREVIEW: label = Theme::tr("PREVIEW", "ПРЕДПРОСМОТР"); value = nullptr; break;
         case SettingsRow::BACK:
-            label = "< BACK";
+            label = Theme::tr("< BACK", "< НАЗАД");
             break;
         default:
             label = "?";
@@ -1985,15 +1995,15 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     }
     Theme::restorePalette(saved);
 
-    const char* pageTitle = ">> SETTINGS <<";
-    if (s_page == SettingsPage::APPEARANCE) pageTitle = ">> APPEARANCE <<";
-    else if (s_page == SettingsPage::SYSTEM) pageTitle = ">> SYSTEM <<";
-    else if (s_page == SettingsPage::DESK)   pageTitle = ">> DESK SETTINGS <<";
-    else if (s_page == SettingsPage::WATCH)  pageTitle = ">> WATCH SETTINGS <<";
-    else if (s_page == SettingsPage::FONTS)  pageTitle = ">> FONTS <<";
-    else if (s_page == SettingsPage::ALERT_CARD) pageTitle = ">> ALERT CARD <<";
-    else if (s_page == SettingsPage::WARDRIVE) pageTitle = ">> WARDRIVE <<";
-    else if (s_page == SettingsPage::JOURNAL) pageTitle = ">> FIELD JOURNAL <<";
+    const char* pageTitle = Theme::tr(">> SETTINGS <<", ">> НАСТРОЙКИ <<");
+    if (s_page == SettingsPage::APPEARANCE) pageTitle = Theme::tr(">> APPEARANCE <<", ">> ВНЕШНОСТЬ <<");
+    else if (s_page == SettingsPage::SYSTEM) pageTitle = Theme::tr(">> SYSTEM <<", ">> СИСТЕМА <<");
+    else if (s_page == SettingsPage::DESK)   pageTitle = Theme::tr(">> DESK SETTINGS <<", ">> НАСТРОЙКИ ЧАСОВ <<");
+    else if (s_page == SettingsPage::WATCH)  pageTitle = Theme::tr(">> WATCH SETTINGS <<", ">> НАСТРОЙКИ ЧАСОВ <<");
+    else if (s_page == SettingsPage::FONTS)  pageTitle = Theme::tr(">> FONTS <<", ">> ШРИФТЫ <<");
+    else if (s_page == SettingsPage::ALERT_CARD) pageTitle = Theme::tr(">> ALERT CARD <<", ">> КАРТОЧКА ТРЕВОГИ <<");
+    else if (s_page == SettingsPage::WARDRIVE) pageTitle = Theme::tr(">> WARDRIVE <<", ">> ВАРДРАЙВ <<");
+    else if (s_page == SettingsPage::JOURNAL) pageTitle = Theme::tr(">> FIELD JOURNAL <<", ">> ЖУРНАЛ <<");
     Theme::drawTitleBar(t, pageTitle);
 
     // +6, not +4: four group headers plus the two tracking rows.

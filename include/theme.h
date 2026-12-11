@@ -4,6 +4,7 @@
 #pragma once
 #include <TFT_eSPI.h>
 #include "state.h"
+#include "settings.h"   // Settings::lang() for Theme::tr (inline)
 
 namespace Settings { enum class FontKind : uint8_t; }
 
@@ -816,6 +817,32 @@ namespace Theme {
     // The same, 80 letters to a row: running text on the large panels.
     uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
                      char lines[][80], uint8_t maxLines);
+
+    // ---- Russian text (RU build) -------------------------------------
+    // Minimal translation interface for render/measure/wrap. Cyrillic has
+    // no glyphs in the GLCD/button FreeFonts, so RU strings go through the
+    // baked Cyrillic faces; ASCII-only strings keep the exact old path, so
+    // EN rendering is pixel-identical. tr() is the one place the language
+    // switch lives (Settings::lang: 0 EN, 1 RU; RU builds default to RU).
+    void    printRU(TFT_eSPI& t, const char* s);
+    int     textWidthRU(TFT_eSPI& t, const char* s);
+    void    printRU16(TFT_eSPI& t, const char* s);
+    int     textWidthRU16(TFT_eSPI& t, const char* s);
+    uint8_t wrapTextRU(TFT_eSPI& t, const char* text, int maxW,
+                       char lines[][48], uint8_t maxLines);
+    uint8_t wrapTextRU(TFT_eSPI& t, const char* text, int maxW,
+                       char lines[][80], uint8_t maxLines);
+    inline const char* tr(const char* en, const char* ru) { return (Settings::lang() == 1) ? ru : en; }
+    bool isRu(const char* s);
+    int  rowWidth(TFT_eSPI& t, const char* s);
+    void rowPrint(TFT_eSPI& t, const char* s, int x, int y);
+    inline const char* onOff(bool on) { return on ? tr("ON", "ВКЛ") : tr("OFF", "ВЫКЛ"); }
+    // Current text state, spelled one way for the real TFT_eSPI (public
+    // fields) and the sim shim (protected fields + getters).
+    uint8_t  textSizeOf(TFT_eSPI& t);
+    uint8_t  textFontOf(TFT_eSPI& t);
+    uint16_t textColorOf(TFT_eSPI& t);
+    uint16_t textBgColorOf(TFT_eSPI& t);
 
     // Draw-time scratch, 2.5 KB, shared by things that are never drawn in
     // the same call: the INFO panel's rows, the detection card's rows, the

@@ -130,6 +130,7 @@ uint8_t die(uint8_t setup, uint8_t who);
 constexpr uint8_t TABS = 6, PER_TAB = 6;
 extern const char* const TAB_NAME[TABS];
 MeshMsg::Emote atTab(uint8_t tab, uint8_t i);
+const char*    tabName(uint8_t tab);
 const char*    name(MeshMsg::Emote e);
 const char*    sub(MeshMsg::Emote e);     // a second line under the name, or ""
 // What a detection is called out loud, short enough for a bubble: "FLOCK",
