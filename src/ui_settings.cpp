@@ -174,7 +174,9 @@ static const SettingsRow APPEARANCE_ROWS[] = {
 #if !defined(SQW_SMALL)   // on the main list there, where it can be found
     SettingsRow::PET,
 #endif
-    SettingsRow::SHADES_COLOR, SettingsRow::BANTER, SettingsRow::AURA,
+    SettingsRow::SHADES_COLOR, SettingsRow::SHIRT_COLOR, SettingsRow::SHORTS_COLOR,
+    SettingsRow::SHOES_COLOR, SettingsRow::GLASSES, SettingsRow::LASHES,
+    SettingsRow::BANTER, SettingsRow::AURA,
 #if SQUACH_MESH
     // Who turns up on his screen: the dice, here as well as on the FIELD
     // JOURNAL page, because this is where people look to switch them off.
@@ -346,7 +348,10 @@ static bool isSquachyOnlyRow(SettingsRow r) {
            // its brightness control -- see groupFor(), which moves the row to
            // SYSTEM in that mode instead of hiding it.
            r == SettingsRow::SQUACHMESH ||
-           r == SettingsRow::SHADES_COLOR || r == SettingsRow::SQUACHY_SIZE ||
+           r == SettingsRow::SHADES_COLOR || r == SettingsRow::SHIRT_COLOR ||
+           r == SettingsRow::SHORTS_COLOR || r == SettingsRow::SHOES_COLOR ||
+           r == SettingsRow::GLASSES || r == SettingsRow::LASHES ||
+           r == SettingsRow::SQUACHY_SIZE ||
            r == SettingsRow::OUTFIT ||
            r == SettingsRow::PET || r == SettingsRow::AURA;
 }
@@ -422,6 +427,11 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::ROTATION_LOCK:
         case SettingsRow::STATUS_LIGHT:
         case SettingsRow::SHADES_COLOR:
+        case SettingsRow::SHIRT_COLOR:
+        case SettingsRow::SHORTS_COLOR:
+        case SettingsRow::SHOES_COLOR:
+        case SettingsRow::GLASSES:
+        case SettingsRow::LASHES:
         case SettingsRow::AURA:
         // SIZE, OUTFIT and PET moved onto the APPEARANCE page with the rest of
         // how he looks. They answer APPEARANCE rather than SQUACHY so the page
@@ -1811,6 +1821,27 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         case SettingsRow::SHADES_COLOR:
             label = "SHADES COLOR"; value = Squachy::shadesColorName();
+            break;
+        case SettingsRow::SHIRT_COLOR:
+            label = "SHIRT COLOR";  value = Squachy::shirtColorName();
+            break;
+        case SettingsRow::SHORTS_COLOR:
+            label = "SHORTS COLOR"; value = Squachy::shortsColorName();
+            break;
+        case SettingsRow::SHOES_COLOR:
+            label = "SHOES COLOR";  value = Squachy::shoesColorName();
+            break;
+        case SettingsRow::GLASSES:
+            // TH3 0N3 owns its shades (round lenses, falling code): the
+            // switch says so rather than pretending to move them.
+            label = "GLASSES";
+            value = Squachy::th3Wearing() ? "TH3 0N3" : (Squachy::glassesOn() ? "ON" : "OFF");
+            break;
+        case SettingsRow::LASHES:
+            // Only ever visible with the shades off; the value still says
+            // the state, so it cannot disagree with what the eyes show.
+            label = "LASHES";
+            value = Squachy::lashesOn() ? "ON" : "OFF";
             break;
         // "SIZE" rather than "SQUACHY SIZE": this row is already under the
         // SQUACHY heading, and the longer label plus "MEDIUM" overruns a

@@ -12281,6 +12281,11 @@ void loop() {
                             enterClear();
                             break;
                         case SettingsRow::SHADES_COLOR: Squachy::cycleShadesColor(); break;
+                        case SettingsRow::SHIRT_COLOR:  Squachy::cycleShirtColor();  break;
+                        case SettingsRow::SHORTS_COLOR: Squachy::cycleShortsColor(); break;
+                        case SettingsRow::SHOES_COLOR:  Squachy::cycleShoesColor();  break;
+                        case SettingsRow::GLASSES:      Squachy::toggleGlasses();    break;
+                        case SettingsRow::LASHES:       Squachy::toggleLashes();     break;
                         case SettingsRow::SQUACHY_SIZE: Settings::cycleSquachySize(); break;
                         case SettingsRow::OUTFIT:
                         case SettingsRow::PET:

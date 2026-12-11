@@ -34,6 +34,11 @@ enum class SettingsRow : uint8_t {
     REPLAY_INTRO,
     SHOW_OFF,
     SHADES_COLOR,
+    SHIRT_COLOR,     // base outfit: the plain look's tee colour
+    SHORTS_COLOR,    // base outfit: its shorts colour
+    SHOES_COLOR,     // base outfit: its sneaker colour
+    GLASSES,         // removable shades layer, ON/OFF (default OFF)
+    LASHES,          // eyelashes on the bare eyes, ON/OFF (default ON)
     SQUACHY_SIZE,
     OUTFIT,
     PET,

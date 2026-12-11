@@ -181,6 +181,30 @@ namespace Squachy {
     void        cycleNickname();
     const char* shadesColorName();
     void        cycleShadesColor();
+    // The base look's colours: a tee, shorts and sneakers, each cycled
+    // through one shared eight-tone palette on the APPEARANCE page. Worn
+    // only by the bare look and the costumes that cover nothing of the
+    // body (BaseClothes::wearsBaseClothes).
+    const char* shirtColorName();
+    const char* shortsColorName();
+    const char* shoesColorName();
+    void        cycleShirtColor();
+    void        cycleShortsColor();
+    void        cycleShoesColor();
+    uint16_t    shirtColor();
+    uint16_t    shortsColor();
+    uint16_t    shoesColor();
+    // Removable glasses: the shades are a separate layer drawn over the
+    // base face (big bare eyes underneath). Persisted; default OFF, so a
+    // fresh board starts bare-eyed. Settings > GLASSES flips it.
+    bool        glassesOn();
+    void        toggleGlasses();
+    void        setGlasses(bool on);
+    // Eyelashes on the bare eyes: their own switch, same pattern as
+    // GLASSES. Only ever visible with the shades off; default ON.
+    bool        lashesOn();
+    void        toggleLashes();
+    void        setLashes(bool on);
 
     // Outfits: NONE (no costume), RACCOON and UNICORN are free/always
     // unlocked; the rest unlock progressively with lifetime detection
@@ -401,6 +425,13 @@ namespace Squachy {
     // own colours. Without it a guest wears the host's shades, which reads
     // as a reflection rather than as somebody else. -1 clears it.
     void setShadesPreview(int8_t idx);
+
+    // The same for the base clothes and the glasses/lashes switches: a
+    // visitor wears HIS tee/shorts/sneakers and HIS bare-or-shaded face,
+    // not the host's. -1 per garment/switch clears that piece.
+    void setClothPreview(int8_t shirt, int8_t shorts, int8_t shoes);
+    void setGlassesPreview(int8_t on);
+    void setLashesPreview(int8_t on);
 
     // And for the Legend's aura: a visitor who has it lit arrives in it, and
     // one who does not never borrows the host's. 1 on, 0 off, -1 clears it

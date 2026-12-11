@@ -1,5 +1,6 @@
 // SquachWatch-CYD — Squachy implementation
 #include "squachy.h"
+#include "base_clothes.h"
 #include "sound.h"
 #include "theme.h"
 #include "signatures.h"
@@ -645,6 +646,15 @@ static uint32_t s_bestClearMs      = 0;  // longest-ever gap between detections
 static uint32_t s_bestSessionCount = 0;  // most detections seen in one boot
 static uint8_t  s_firstType        = (uint8_t)DetectionType::UNKNOWN;
 static uint8_t  s_shadeIdx         = 0;
+// The base look's colours and switches, indices into BaseClothes: a
+// deep-blue tee, indigo shorts and white sneakers to start, and no
+// glasses -- the bare eyes are the fresh-board default (avatar-spec §1).
+// Only the fallback values change; a saved NVS choice always wins.
+static uint8_t  s_shirtIdx         = BaseClothes::DEFAULT_SHIRT;
+static uint8_t  s_shortsIdx        = BaseClothes::DEFAULT_SHORTS;
+static uint8_t  s_shoeIdx          = BaseClothes::DEFAULT_SHOES;
+static bool     s_glassesOn        = BaseClothes::DEFAULT_GLASSES;
+static bool     s_lashesOn         = BaseClothes::DEFAULT_LASHES;
 #if SQUACH_MESH
 // Declared here with the other persisted prefs rather than beside its
 // accessors: ensurePrefsLoaded() reads it far earlier in the file.
@@ -1330,6 +1340,16 @@ static int8_t s_shadeOverride  = -1;
 // A visitor's aura: -1 is nobody's business (our own rule applies), 0 and 1
 // are what his advert said. See setAuraPreview().
 static int8_t s_auraOverride   = -1;
+// The base clothes for the next body drawn: a visitor wears his own (from
+// his look extension), the host his settings. -1 leaves a garment at its
+// setting, so a peer that sent no extension simply keeps our colour for it.
+static int8_t s_clothShirt  = -1;
+static int8_t s_clothShorts = -1;
+static int8_t s_clothShoes  = -1;
+static uint16_t clothOr(int8_t ov, uint16_t fallback) {
+    return ov >= 0 ? BaseClothes::color((uint8_t)ov) : fallback;
+}
+static int8_t s_glassesPreview = -1, s_lashesPreview = -1;
 
 // Every read of the shade tint goes through this so an override cannot be
 // half-applied -- the lens and the frame are drawn in different places and
@@ -1575,6 +1595,11 @@ static void ensurePrefsLoaded() {
     s_bestSessionCount = s_petPrefs.getUInt("bestSess", 0);
     s_firstType       = s_petPrefs.getUChar("firstType", (uint8_t)DetectionType::UNKNOWN);
     s_shadeIdx        = s_petPrefs.getUChar("shadeIdx", 0);
+    s_shirtIdx        = s_petPrefs.getUChar("shirtIdx", BaseClothes::DEFAULT_SHIRT);
+    s_shortsIdx       = s_petPrefs.getUChar("shortsIdx", BaseClothes::DEFAULT_SHORTS);
+    s_shoeIdx         = s_petPrefs.getUChar("shoeIdx", BaseClothes::DEFAULT_SHOES);
+    s_glassesOn       = s_petPrefs.getBool("glasses", BaseClothes::DEFAULT_GLASSES);
+    s_lashesOn        = s_petPrefs.getBool("lashes", BaseClothes::DEFAULT_LASHES);
 #if SQUACH_MESH
     s_petPrefs.getString("cname", s_customName, sizeof(s_customName));
 #endif
@@ -2578,6 +2603,29 @@ const char* shadesColorName() {
     return SHADE_NAMES[s_shadeIdx % SHADE_NAMES_N];
 }
 
+const char* shirtColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shirtIdx); }
+const char* shortsColorName() { ensurePrefsLoaded(); return BaseClothes::colorName(s_shortsIdx); }
+const char* shoesColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shoeIdx); }
+uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::color(s_shirtIdx); }
+uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::color(s_shortsIdx); }
+uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::color(s_shoeIdx); }
+void cycleShirtColor()  { ensurePrefsLoaded(); s_shirtIdx  = (uint8_t)((s_shirtIdx  + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shirtIdx",  s_shirtIdx); }
+void cycleShortsColor() { ensurePrefsLoaded(); s_shortsIdx = (uint8_t)((s_shortsIdx + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shortsIdx", s_shortsIdx); }
+void cycleShoesColor()  { ensurePrefsLoaded(); s_shoeIdx   = (uint8_t)((s_shoeIdx   + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shoeIdx",   s_shoeIdx); }
+
+// Removable glasses: the shades are a separate layer over the base face
+// (big bare eyes underneath). Persisted; default OFF -- the bare look is
+// the fresh-board face, and the shades are what you put on.
+bool glassesOn() { ensurePrefsLoaded(); return s_glassesOn; }
+void toggleGlasses() { ensurePrefsLoaded(); s_glassesOn = !s_glassesOn; s_petPrefs.putBool("glasses", s_glassesOn); }
+void setGlasses(bool on) { ensurePrefsLoaded(); s_glassesOn = on; s_petPrefs.putBool("glasses", s_glassesOn); }
+
+// Lashes on the bare eyes: their own switch, same pattern as GLASSES.
+// Only ever visible with the shades off; default ON.
+bool lashesOn() { ensurePrefsLoaded(); return s_lashesOn; }
+void toggleLashes() { ensurePrefsLoaded(); s_lashesOn = !s_lashesOn; s_petPrefs.putBool("lashes", s_lashesOn); }
+void setLashes(bool on) { ensurePrefsLoaded(); s_lashesOn = on; s_petPrefs.putBool("lashes", s_lashesOn); }
+
 void cycleShadesColor() {
     ensurePrefsLoaded();
     uint8_t unlocked = unlockedShadeCount();
@@ -2649,6 +2697,27 @@ void setOutfitPreview(int8_t idx) {
 
 void setShadesPreview(int8_t idx) {
     s_shadeOverride = idx;
+}
+
+void setClothPreview(int8_t shirt, int8_t shorts, int8_t shoes) {
+    s_clothShirt  = (shirt  >= 0 && shirt  < (int8_t)BaseClothes::COLOR_N) ? shirt  : -1;
+    s_clothShorts = (shorts >= 0 && shorts < (int8_t)BaseClothes::COLOR_N) ? shorts : -1;
+    s_clothShoes  = (shoes  >= 0 && shoes  < (int8_t)BaseClothes::COLOR_N) ? shoes  : -1;
+}
+
+void setGlassesPreview(int8_t on) { s_glassesPreview = on; }
+void setLashesPreview(int8_t on)  { s_lashesPreview = on; }
+
+// What the draw path actually wears: a visitor's choice when one is set,
+// our own otherwise. The Settings rows keep reading glassesOn()/lashesOn()
+// so the switches still show OUR setting, not the guest's.
+static bool glassesShown() {
+    if (s_glassesPreview >= 0) return s_glassesPreview != 0;
+    return glassesOn();
+}
+static bool lashesShown() {
+    if (s_lashesPreview >= 0) return s_lashesPreview != 0;
+    return lashesOn();
 }
 
 void setAuraPreview(int8_t on) {
@@ -7101,6 +7170,42 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Body — broad, stocky torso instead of a slim rounded rect.
     if (!torsoHidden)
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), furMain);
+    // ---- the base outfit ---------------------------------------------------
+    // The bare look's clothes: a tee, shorts and sneakers in the colours
+    // picked on the APPEARANCE page. Worn on the bare look and on the
+    // costumes that do not cover the body (see BaseClothes) -- a foil hat,
+    // a pelt on the back, a pair of wings all leave the torso, hips and
+    // feet free, so the outfit goes on top. Every costume that dresses or
+    // recolours the body keeps them off, so it never fights it.
+    const bool wearsBase = BaseClothes::wearsBaseClothes((uint8_t)outfitNow);
+    if (wearsBase) {
+        const int th = torsoHalf();
+        const uint16_t teeC   = clothOr(s_clothShirt,  shirtColor());
+        const uint16_t teeDk  = blend(teeC, BLACK, 90);
+        const uint16_t shrtC  = clothOr(s_clothShorts, shortsColor());
+        const uint16_t shrtDk = blend(shrtC, BLACK, 90);
+        // Tee: shoulders to the waist, with a collar and a hem line.
+        t.fillRoundRect(cx2 - S(th), hy + S(23), S(2 * th), S(12), S(3), teeC);
+        t.fillRect(cx2 - S(th), hy + S(23), S(2 * th), S(1) + 1, teeDk);
+        t.fillRect(cx2 - S(th), hy + S(34), S(2 * th), S(1) + 1, teeDk);
+        // Shorts: the hips and the top of each leg, cut short so his own fur
+        // shows between them and the feet.
+        t.fillRoundRect(cx2 - S(th), hy + S(35), S(2 * th), S(12), S(3), shrtC);
+        t.fillRect(cx2 - S(th), hy + S(35), S(2 * th), S(1) + 1, shrtDk);
+        // A centre seam, so the shorts read as two legs rather than a skirt.
+        t.fillRect(cx2 - 1, hy + S(38), 2, S(9), shrtDk);
+        // Sneakers over the feet, wherever the current pose put them.
+        const uint16_t shoeC  = clothOr(s_clothShoes, shoesColor());
+        const uint16_t shoeDk = blend(shoeC, BLACK, 70);
+        for (int k = 0; k < 2; k++) {
+            const int fx = k == 0 ? s_footLx : s_footRx;
+            const int fy = k == 0 ? s_footLy : s_footRy;
+            t.fillRoundRect(fx - kb, fy - kb, S(12) + 2 * kb, S(6) + 2 * kb, 3, keyCol);
+            t.fillRoundRect(fx, fy, S(12), S(6), 2, shoeC);
+            t.fillRect(fx, fy + S(6) - S(2), S(12), S(2), shoeDk);          // sole
+            t.drawFastHLine(fx + S(1), fy + S(1), S(4), shoeDk);            // lace mark
+        }
+    }
     // No highlight down the sides. There used to be a light strip down each
     // edge, exactly under where the arms hang, so it was invisible at rest and
     // appeared as a second, lighter pair of arms the moment a pose lifted one.
@@ -7496,6 +7601,29 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillRoundRect(cx2 + S(10), hy + S(22) + armSwingR, S(8), S(22), S(3), furLight);
     }
 
+    // The base tee's short sleeves, over each shoulder. Drawn after the arm
+    // chain, which has recorded both arms' endpoints by now, so a raised arm
+    // takes its sleeve with it instead of leaving it hanging at the old spot.
+    if (wearsBase) {
+        const uint16_t teeC  = clothOr(s_clothShirt, shirtColor());
+        const uint16_t teeDk = blend(teeC, BLACK, 90);
+        const int sw = S(9);
+        for (int k = 0; k < 2; k++) {
+            const int x0 = k == 0 ? s_armL0x : s_armR0x, y0 = k == 0 ? s_armL0y : s_armR0y;
+            const int x1 = k == 0 ? s_armL1x : s_armR1x, y1 = k == 0 ? s_armL1y : s_armR1y;
+            const int mx = x0 + (x1 - x0) * 3 / 10;
+            const int my = y0 + (y1 - y0) * 3 / 10;
+            wideLine(t, x0, y0, mx, my, sw, teeC);
+            const float dx = (float)(x1 - x0), dy = (float)(y1 - y0);
+            const float ln = sqrtf(dx * dx + dy * dy);
+            if (ln > 0.1f) {   // cuff line, square across the sleeve end
+                const float px = -dy / ln, py = dx / ln;
+                wideLine(t, mx - px * sw * 0.5f, my - py * sw * 0.5f,
+                            mx + px * sw * 0.5f, my + py * sw * 0.5f, S(1), teeDk);
+            }
+        }
+    }
+
     // ---- PARKA's hood shell ----------------------------------------------
     // Drawn HERE: after every arm and shoulder, before his head. In the
     // garment slot it went on before the sleeves, so their outlines were
@@ -7793,8 +7921,50 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // double-take, so he ends up looking over the top of them.
         const int sd = (int)s_shadeDrop;
         if (t3) {
-            // TH3 0N3: his shades made round, the code inside them.
+            // TH3 0N3: his shades made round, the code inside them. The
+            // shades are PART of this outfit -- its round lenses and the
+            // falling code are the costume -- so the GLASSES switch does
+            // not touch them. Only the plain-issue shades come off.
             t3Shades(t, cx2, hh + sd, blink, scale);
+        } else if (!glassesShown()) {
+            // Bare eyes under the (removed) shades: the same blink/wink
+            // cycle drives real eyes instead of lenses. Wide-set, low-set
+            // -- roughly a third of the way down, with a gap about half an
+            // eye wide between them -- plus a pair of tiny lashes on each
+            // outer top corner when LASHES is on.
+            const int eex = S(6);                // centre offset from the nose
+            const int erx = S(7) / 2;            // half width
+            const int ery = S(7) / 2;            // half height
+            if (blink) {
+                t.drawLine(cx2 - eex - erx, hh + S(10), cx2 - eex + erx, hh + S(10), BLACK);
+                t.drawLine(cx2 + eex - erx, hh + S(10), cx2 + eex + erx, hh + S(10), BLACK);
+            } else {
+                for (int8_t sg = -1; sg <= 1; sg += 2) {
+                    const int ex = cx2 + sg * eex;
+                    t.fillRoundRect(ex - erx - 1, hh + S(10) - ery - 1,
+                                    2 * erx + 2, 2 * ery + 2, S(1) + 1, BLACK);
+                    t.fillRoundRect(ex - erx, hh + S(10) - ery,
+                                    2 * erx, 2 * ery, S(1), WHITE);
+                    if (lashesShown()) {
+                        const int ly = hh + S(10) - ery;
+                        const int lx = ex + sg * erx;
+                        t.drawLine(lx, ly, lx + sg, ly - S(1) - 1, BLACK);
+                        t.drawLine(lx - sg, ly, lx, ly - S(1) - 1, BLACK);
+                    }
+                }
+                // Pupils ride just below centre, so a smaller eye does not
+                // read as looking down.
+                const int py = hh + S(10) + S(1) / 2;
+                if (winking) {
+                    t.drawLine(cx2 - eex - erx, hh + S(10), cx2 - eex + erx, hh + S(10), BLACK);
+                    t.fillCircle(cx2 + eex, py, S(1) + 1, BLACK);
+                } else {
+                    t.fillCircle(cx2 - eex, py, S(1) + 1, BLACK);
+                    t.fillCircle(cx2 + eex, py, S(1) + 1, BLACK);
+                    t.fillCircle(cx2 - eex + 1, py - 1, 1, WHITE);
+                    t.fillCircle(cx2 + eex + 1, py - 1, 1, WHITE);
+                }
+            }
         } else {
         t.fillRoundRect(cx2 - S(12), hh + S(6) + sd, S(10), S(7), 2, BLACK);
         t.fillRoundRect(cx2 + S(2),  hh + S(6) + sd, S(10), S(7), 2, BLACK);
