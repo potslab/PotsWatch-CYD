@@ -80,6 +80,28 @@ inline constexpr bool    DEFAULT_LASHES  = true;
 inline constexpr uint16_t DEFAULT_SHIRT_COLOR  = 0x2104;  // #212121 dark grey tee
 inline constexpr uint16_t DEFAULT_SHORTS_COLOR = 0x1A7B;  // #1E4FD8 blue shorts
 inline constexpr uint16_t DEFAULT_SHOES_COLOR  = 0xFEE0;  // #FFF000 yellow sneakers
+
+// ---- face geometry (rework round 4) -----------------------------------
+// The ears vanished when the head narrowed to 26u: the old anchor
+// (±11u, 4u wide) ended flush inside the 28u keyline. The ear is now
+// centred ON the head's edge (±13u), 4u wide and 5u tall, drawn behind
+// the head with its own keyline grown 1px (`kb`) proud -- so the outer
+// half survives the head painting over the root, with no dark seam.
+// Constants so the anchor cannot drift back inside the silhouette.
+inline constexpr uint8_t HEAD_HALF_W   = 13;   // 26u head
+inline constexpr uint8_t EAR_CENTRE    = 13;   // on the head's edge
+inline constexpr uint8_t EAR_W         = 4;
+inline constexpr uint8_t EAR_H         = 5;
+inline constexpr uint8_t EAR_Y         = 14;   // centre, units below hh
+// Ear outer reach beyond the fill: half-width + 1px keyline, in units.
+inline constexpr uint8_t EAR_OUTER_REACH = EAR_CENTRE + EAR_W / 2 + 1;
+
+// Lash flicks: two strokes from the eye's outer top corner, fanning
+// up-and-out, of unequal length (the temple one longer). Both start
+// ON the corner pixel, so rounding at small scales cannot detach
+// them from the lid. Unit offsets from the corner, x signed outward.
+inline constexpr int8_t LASH_SHORT_DX = 1, LASH_SHORT_DY = -2;
+inline constexpr int8_t LASH_LONG_DX  = 2, LASH_LONG_DY  = -3;
 inline constexpr uint16_t LOGO_COLOR           = 0x07E0;  // #00FF00 Matrix green
 inline constexpr const char* const DEFAULT_LOGO = "POTS";
 // What the Settings row calls the base-look position: BASE itself is

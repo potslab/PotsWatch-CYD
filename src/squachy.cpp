@@ -7818,10 +7818,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // few steps toward SKIN_DARK (blend 90), never the solid dark disc
     // that read as an orange ring.
     {
-        const int ew = S(4), eh = S(5);
+        const int ew = S(BaseClothes::EAR_W), eh = S(BaseClothes::EAR_H);
         for (int8_t sg = -1; sg <= 1; sg += 2) {
-            const int ex = cx2 + sg * S(13);
-            const int ey = hh + S(14);
+            const int ex = cx2 + sg * S(BaseClothes::EAR_CENTRE);
+            const int ey = hh + S(BaseClothes::EAR_Y);
             keyRR(ex - ew / 2, ey - eh / 2, ew, eh, S(1));
             t.fillRoundRect(ex - ew / 2, ey - eh / 2, ew, eh, S(1), furMain);
             t.fillRoundRect(ex - ew / 2 + 1, ey - eh / 2 + 1, ew - 2, eh - 2, S(1),
@@ -8080,10 +8080,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                         // reads as a mischievous flick, not a comb.
                         const int ly = hh + S(10) - ery;
                         const int lx = ex + sg * erx;
-                        const int ldx = sg * (S(2) > 0 ? S(2) : 1);
-                        const int ldy = -(S(2) > 0 ? S(2) : 1);
-                        t.drawLine(lx, ly, lx + sg, ly + ldy, BLACK);
-                        t.drawLine(lx, ly, lx + ldx, ly + ldy - 1, BLACK);
+                        const int sdx = sg * (S(BaseClothes::LASH_SHORT_DX) > 0 ? S(BaseClothes::LASH_SHORT_DX) : 1);
+                        const int sdy = -(S(-BaseClothes::LASH_SHORT_DY) > 0 ? S(-BaseClothes::LASH_SHORT_DY) : 2);
+                        const int ldx = sg * (S(BaseClothes::LASH_LONG_DX) > 0 ? S(BaseClothes::LASH_LONG_DX) : 1);
+                        const int ldy = -(S(-BaseClothes::LASH_LONG_DY) > 0 ? S(-BaseClothes::LASH_LONG_DY) : 3);
+                        t.drawLine(lx, ly, lx + sdx, ly + sdy, BLACK);
+                        t.drawLine(lx, ly, lx + ldx, ly + ldy, BLACK);
                     }
                 }
                 // Pupils ride just below centre, so a smaller eye does not
