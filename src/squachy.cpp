@@ -2631,13 +2631,19 @@ const char* shoesColorName()  { ensurePrefsLoaded(); return BaseClothes::shoesNa
 uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::shirtColorFor(s_shirtIdx, s_shirtBase); }
 uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::shortsColorFor(s_shortsIdx, s_shortsBase); }
 uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::shoesColorFor(s_shoeIdx, s_shoeBase); }
-// Cycling a garment makes the favourite explicit: the base-look choice
-// leaves with it, so landing back on a default index later paints the
-// palette colour the user is looking at, never the base paint again.
-// The *Base key records that once, and the index rides along as before.
-void cycleShirtColor()  { ensurePrefsLoaded(); s_shirtIdx  = (uint8_t)((s_shirtIdx  + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shirtIdx",  s_shirtIdx);  s_shirtBase  = false; s_petPrefs.putBool("shirtBase",  false); }
-void cycleShortsColor() { ensurePrefsLoaded(); s_shortsIdx = (uint8_t)((s_shortsIdx + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shortsIdx", s_shortsIdx); s_shortsBase = false; s_petPrefs.putBool("shortsBase", false); }
-void cycleShoesColor()  { ensurePrefsLoaded(); s_shoeIdx   = (uint8_t)((s_shoeIdx   + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shoeIdx",   s_shoeIdx);   s_shoeBase   = false; s_petPrefs.putBool("shoeBase",   false); }
+// One walk step through BASE -> the saved indices -> BASE
+// (BaseClothes::stepCycle): reaching BASE again is how the base look
+// comes back from the menu, and entering it never touches the saved
+// index underneath -- the *Base key is the position, the index rides
+// along as before, so NVS and the wire keep their values verbatim.
+static void cycleGarment(uint8_t& idx, bool& base, const char* idxKey, const char* baseKey) {
+    const BaseClothes::State next = BaseClothes::stepCycle(BaseClothes::State{ base, idx });
+    if (next.idx != idx) { idx = next.idx; s_petPrefs.putUChar(idxKey, idx); }
+    if (next.base != base) { base = next.base; s_petPrefs.putBool(baseKey, base); }
+}
+void cycleShirtColor()  { ensurePrefsLoaded(); cycleGarment(s_shirtIdx,  s_shirtBase,  "shirtIdx",  "shirtBase"); }
+void cycleShortsColor() { ensurePrefsLoaded(); cycleGarment(s_shortsIdx, s_shortsBase, "shortsIdx", "shortsBase"); }
+void cycleShoesColor()  { ensurePrefsLoaded(); cycleGarment(s_shoeIdx,   s_shoeBase,   "shoeIdx",   "shoeBase"); }
 
 // Removable glasses: the shades are a separate layer over the base face
 // (big bare eyes underneath). Persisted; default OFF -- the bare look is

@@ -61,8 +61,16 @@ inline const char* colorName(uint8_t idx) { return COLOR_NAMES[idx % COLOR_N]; }
 // means the saved index (if any) IS an explicit choice, so legacy boards
 // keep their colours verbatim and only a factory-fresh NVS (no index
 // keys either) starts in the base look. Choosing a colour while in the
-// base look leaves it (the favourite becomes explicit); the base look
-// returns only on a fresh NVS. No index on NVS or the mesh wire moves.
+// base look leaves it (the favourite becomes explicit).
+//
+// The base look is also a POSITION in each garment's colour cycle
+// (round 3): the walk is BASE -> the eight saved indices -> BASE, and
+// BASE is synthetic exactly like "NO GLASSES" in shades_cycle.h -- it
+// holds no index of its own. While BASE is chosen the garment paints
+// its base paint over whatever saved index rides underneath (State::idx
+// untouched, so NVS and the wire never move); stepping out of BASE
+// resumes at idx+1. A user who cycled away from the base look can
+// always walk back to it. No index on NVS or the mesh wire moves.
 inline constexpr uint8_t DEFAULT_SHIRT  = 1;      // BLUE (saved index)
 inline constexpr uint8_t DEFAULT_SHORTS = 0;      // INDIGO (saved index)
 inline constexpr uint8_t DEFAULT_SHOES  = 7;      // WHITE (saved index)
@@ -74,39 +82,58 @@ inline constexpr uint16_t DEFAULT_SHORTS_COLOR = 0x1A7B;  // #1E4FD8 blue shorts
 inline constexpr uint16_t DEFAULT_SHOES_COLOR  = 0xFEE0;  // #FFF000 yellow sneakers
 inline constexpr uint16_t LOGO_COLOR           = 0x07E0;  // #00FF00 Matrix green
 inline constexpr const char* const DEFAULT_LOGO = "POTS";
-// What the Settings row calls the base look's paints -- the name of the
-// colour actually drawn, so the label cannot lie about the tee.
-inline constexpr const char* const DEFAULT_SHIRT_NAME  = "DARK GREY";
-inline constexpr const char* const DEFAULT_SHORTS_NAME = "BLUE";
-inline constexpr const char* const DEFAULT_SHOES_NAME  = "YELLOW";
+// What the Settings row calls the base-look position: BASE itself is
+// the cycle position's name (the walk goes ... WHITE -> BASE LOOK ->
+// INDIGO ...), so the label means exactly the dark tee / blue shorts /
+// yellow sneakers set, over whatever saved index rides underneath.
+inline constexpr const char* const BASE_LOOK_NAME = "BASE LOOK";
 
-// The colour a saved index actually paints. `baseLook` is the base-look
-// choice: it lifts a default index to its base paint and is inert on
-// every other index; without it every index paints its palette RGB.
+// One garment's colour-cycle position: the synthetic base look, or a
+// saved palette index. `idx` is always the saved index -- it stays
+// valid (and keeps its NVS/wire meaning) while `base` is chosen; the
+// base look simply paints over it.
+struct State {
+    bool    base;
+    uint8_t idx;
+};
+
+// One step along BASE -> 0..7 -> BASE. Entering BASE keeps idx; leaving
+// it resumes at idx+1 (wrapping 7 -> 0). Mirrors ShadesCycle::step: a
+// synthetic position, never a renumbered saved value.
+inline State stepCycle(State s) {
+    if (s.base) return State{false, (uint8_t)((s.idx + 1) % COLOR_N)};
+    if ((uint16_t)s.idx + 1 >= COLOR_N) return State{true, (uint8_t)(s.idx % COLOR_N)};
+    return State{false, (uint8_t)(s.idx + 1)};
+}
+
+// The colour a saved index actually paints. In the base-look position
+// the garment paints its base paint whatever index rides underneath;
+// off it, every index paints its palette RGB.
 inline uint16_t shirtColorFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHIRT) ? DEFAULT_SHIRT_COLOR : color(idx);
+    return baseLook ? DEFAULT_SHIRT_COLOR : color(idx);
 }
 inline uint16_t shortsColorFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHORTS) ? DEFAULT_SHORTS_COLOR : color(idx);
+    return baseLook ? DEFAULT_SHORTS_COLOR : color(idx);
 }
 inline uint16_t shoesColorFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHOES) ? DEFAULT_SHOES_COLOR : color(idx);
+    return baseLook ? DEFAULT_SHOES_COLOR : color(idx);
 }
 // The Settings label for the same choice -- one source for label and
 // render, so the two cannot drift apart again.
 inline const char* shirtNameFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHIRT) ? DEFAULT_SHIRT_NAME : colorName(idx);
+    return baseLook ? BASE_LOOK_NAME : colorName(idx);
 }
 inline const char* shortsNameFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHORTS) ? DEFAULT_SHORTS_NAME : colorName(idx);
+    return baseLook ? BASE_LOOK_NAME : colorName(idx);
 }
 inline const char* shoesNameFor(uint8_t idx, bool baseLook) {
-    return (baseLook && idx == DEFAULT_SHOES) ? DEFAULT_SHOES_NAME : colorName(idx);
+    return baseLook ? BASE_LOOK_NAME : colorName(idx);
 }
-// The Matrix wordmark belongs to the base tee only: the base-look choice
-// on the default shirt index. A saved BLUE tee is a plain tee.
-inline bool wearsLogo(uint8_t shirtIdx, bool baseLook) {
-    return baseLook && shirtIdx == DEFAULT_SHIRT;
+// The Matrix wordmark belongs to the base tee only: the base-look
+// position. A saved-index tee is a plain tee, the default index
+// included -- but the base position over any saved idx wears it.
+inline bool wearsLogo(uint8_t /*shirtIdx*/, bool baseLook) {
+    return baseLook;
 }
 
 // Costumes that add nothing over torso, hips or feet -- a foil hat, a pelt

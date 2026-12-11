@@ -46,34 +46,75 @@ int main() {
     assert(BaseClothes::LOGO_COLOR == 0x07E0);            // Matrix green
     assert(std::strcmp(BaseClothes::DEFAULT_LOGO, "POTS") == 0);
 
-    // The base-look choice paints the base look; a saved palette choice
+    // The base-look CHOICE paints the base look; a saved palette choice
     // paints its exact palette RGB at every index, defaults included.
+    // The base look is a synthetic cycle position (like "NO GLASSES"
+    // for the shades): while it is chosen the garment paints its base
+    // paint whatever the saved index underneath is, so choosing it
+    // back never loses that index and never needs it reset to default.
     assert(BaseClothes::shirtColorFor(1, true)  == 0x2104);
     assert(BaseClothes::shirtColorFor(1, false) == BaseClothes::color(1));  // saved BLUE stays BLUE
     assert(BaseClothes::shirtColorFor(2, false) == BaseClothes::color(2));
-    assert(BaseClothes::shirtColorFor(2, true)  == BaseClothes::color(2));  // flag only lifts the default index
+    assert(BaseClothes::shirtColorFor(2, true)  == 0x2104);  // base over a saved MAGENTA idx
+    assert(BaseClothes::shirtColorFor(7, true)  == 0x2104);  // ...and over WHITE too
     assert(BaseClothes::shortsColorFor(0, true)  == 0x1A7B);
     assert(BaseClothes::shortsColorFor(0, false) == BaseClothes::color(0)); // saved INDIGO stays INDIGO
-    assert(BaseClothes::shortsColorFor(4, true)  == BaseClothes::color(4));
+    assert(BaseClothes::shortsColorFor(4, true)  == 0x1A7B);
     assert(BaseClothes::shoesColorFor(7, true)  == 0xFEE0);
     assert(BaseClothes::shoesColorFor(7, false) == BaseClothes::color(7));  // saved WHITE stays WHITE
     assert(BaseClothes::shoesColorFor(0, false) == BaseClothes::color(0));
+    assert(BaseClothes::shoesColorFor(3, true)  == 0xFEE0);
+
+    // The return path: ONE cycle walk over BASE + the 8 saved indices.
+    // Entering BASE keeps the saved index underneath (idx untouched,
+    // so NVS/wire values never move); leaving BASE resumes at idx+1,
+    // wrapping 7 -> 0. A fresh board starts BASE over its default idx,
+    // so its first step lands on default+1 -- the old fresh behaviour.
+    {
+        using S = BaseClothes::State;
+        S s{true, BaseClothes::DEFAULT_SHIRT};              // fresh tee: BASE over BLUE(1)
+        s = BaseClothes::stepCycle(s);
+        assert(!s.base && s.idx == 2);                      // MAGENTA, as a fresh cycle did
+        s = BaseClothes::stepCycle(S{false, 6});
+        assert(!s.base && s.idx == 7);
+        s = BaseClothes::stepCycle(S{false, 7});
+        assert(s.base && s.idx == 7);                       // BASE taken, WHITE idx kept
+        s = BaseClothes::stepCycle(s);
+        assert(!s.base && s.idx == 0);                      // resumes below the kept idx
+        // Full lap from a saved choice reaches BASE and comes back.
+        S lap{false, 5};
+        for (int i = 0; i < 3; i++) lap = BaseClothes::stepCycle(lap);
+        assert(lap.base && lap.idx == 7);
+        lap = BaseClothes::stepCycle(lap);
+        assert(!lap.base && lap.idx == 0);
+        lap = BaseClothes::stepCycle(lap);
+        assert(!lap.base && lap.idx == 1);                  // BLUE palette, NOT the base paint
+        assert(BaseClothes::shirtColorFor(lap.idx, lap.base) == BaseClothes::color(1));
+        // Shoes: fresh BASE sits over WHITE(7), so one step wraps to 0.
+        S shoe{true, BaseClothes::DEFAULT_SHOES};
+        shoe = BaseClothes::stepCycle(shoe);
+        assert(!shoe.base && shoe.idx == 0);
+    }
 
     // The settings label names what is actually painted, from the same
-    // single source as the render: base look on a default index reads
-    // DARK GREY / BLUE / YELLOW (the real paints), never the legacy
-    // palette names; a saved choice reads its palette name back.
-    assert(std::strcmp(BaseClothes::shirtNameFor(1, true),  "DARK GREY") == 0);
+    // single source as the render: in the base look the row reads
+    // BASE LOOK (the synthetic cycle position above -- dark tee with
+    // the POTS mark, blue shorts, yellow sneakers); a saved choice
+    // reads its palette name back, defaults included.
+    assert(std::strcmp(BaseClothes::shirtNameFor(1, true),  "BASE LOOK") == 0);
+    assert(std::strcmp(BaseClothes::shirtNameFor(2, true),  "BASE LOOK") == 0);
     assert(std::strcmp(BaseClothes::shirtNameFor(1, false), "BLUE") == 0);
-    assert(std::strcmp(BaseClothes::shirtNameFor(2, true),  "MAGENTA") == 0);
-    assert(std::strcmp(BaseClothes::shortsNameFor(0, true),  "BLUE") == 0);
+    assert(std::strcmp(BaseClothes::shirtNameFor(2, false), "MAGENTA") == 0);
+    assert(std::strcmp(BaseClothes::shortsNameFor(0, true),  "BASE LOOK") == 0);
     assert(std::strcmp(BaseClothes::shortsNameFor(0, false), "INDIGO") == 0);
-    assert(std::strcmp(BaseClothes::shoesNameFor(7, true),  "YELLOW") == 0);
+    assert(std::strcmp(BaseClothes::shoesNameFor(7, true),  "BASE LOOK") == 0);
     assert(std::strcmp(BaseClothes::shoesNameFor(7, false), "WHITE") == 0);
-    // The Matrix wordmark belongs to the base tee only.
+    // The Matrix wordmark belongs to the base tee only: the base-look
+    // position, over whatever saved index rides underneath it.
     assert(BaseClothes::wearsLogo(1, true));
+    assert(BaseClothes::wearsLogo(7, true));
     assert(!BaseClothes::wearsLogo(1, false));
-    assert(!BaseClothes::wearsLogo(2, true));
+    assert(!BaseClothes::wearsLogo(2, false));
     // The palette itself is frozen (NVS + wire): the base-look colours
     // live beside it, never inside it.
     assert(BaseClothes::color(1) == 0x19D1);
