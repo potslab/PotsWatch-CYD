@@ -103,7 +103,27 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
 
     // Big title, Bangers comic-impact font — landscape-only screen
     // (boot always starts at rotation 1) so the width is never tight.
-    const char* title = "POTSMESH";
+    // Bangers has no Cyrillic, so the RU title takes the 16px RU face
+    // tripled: its caps land in the same 8..44 band the Bangers caps
+    // fill, and the same dilation outline keeps it legible over the sun.
+    const char* title = Theme::tr("POTSMESH", "ПОТС");
+    if (Theme::isRu(title)) {
+        t.setTextSize(3);
+        const int tw = Theme::textWidthRU16(t, title);
+        const int tx = (w - tw) / 2;
+        for (int dy = -3; dy <= 3; dy++) {
+            for (int dx = -3; dx <= 3; dx++) {
+                if (dx * dx + dy * dy > 9 || (dx == 0 && dy == 0)) continue;
+                t.setTextColor(Theme::BLACK);
+                t.setCursor(tx + dx, 8 + dy);
+                Theme::printRU16(t, title);
+            }
+        }
+        t.setTextColor(Theme::VAPOR_PINK);
+        t.setCursor(tx, 8);
+        Theme::printRU16(t, title);
+        t.setTextSize(1);
+    } else {
     int tw = Theme::bangersTextWidth(title, Theme::BangersSize::LG);
     int tx = (w - tw) / 2;
     // 3px black outline. The title sits over a bright sunset now, and
@@ -118,6 +138,7 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
         }
     }
     Theme::drawBangersText(t, tx, 8, title, Theme::VAPOR_PINK, Theme::BangersSize::LG);
+    }
 
     // gradient line — moved up right under the title (the v1.0 line
     // used to sit here; removed so Squachy below gets that room too).
