@@ -31,21 +31,49 @@ int main() {
 
     // The user's base look (2026-12-11): the default INDICES still save
     // BLUE/INDIGO/WHITE -- renumbering them would recolour every board --
-    // but while a garment sits on its default index it PAINTS the base
-    // look's own colour: a dark tee, blue shorts, yellow sneakers, and
-    // the Matrix-green POTS logo. Cycling off the default index hands
-    // the palette entry back, so a saved explicit choice is untouched.
+    // but the base look itself is a separate CHOICE, not an index: a dark
+    // tee with a Matrix-green POTS mark, blue shorts, yellow sneakers.
+    // A fresh board (no saved favourite) starts there. A board whose NVS
+    // already carries an explicit choice keeps that choice's exact palette
+    // RGB, even when the saved index happens to be the legacy default
+    // (BLUE 1 / INDIGO 0 / WHITE 7): the old default is a saved colour,
+    // not a request for the new look. Cycling back onto a default index
+    // therefore never silently repaints it dark/blue/yellow -- the base
+    // look's own colours come only with the base-look choice itself.
     assert(BaseClothes::DEFAULT_SHIRT_COLOR == 0x2104);   // dark grey
     assert(BaseClothes::DEFAULT_SHORTS_COLOR == 0x1A7B);  // blue
     assert(BaseClothes::DEFAULT_SHOES_COLOR == 0xFEE0);   // yellow
     assert(BaseClothes::LOGO_COLOR == 0x07E0);            // Matrix green
     assert(std::strcmp(BaseClothes::DEFAULT_LOGO, "POTS") == 0);
-    assert(BaseClothes::shirtColorFor(1) == 0x2104);
-    assert(BaseClothes::shirtColorFor(2) == BaseClothes::color(2));
-    assert(BaseClothes::shortsColorFor(0) == 0x1A7B);
-    assert(BaseClothes::shortsColorFor(4) == BaseClothes::color(4));
-    assert(BaseClothes::shoesColorFor(7) == 0xFEE0);
-    assert(BaseClothes::shoesColorFor(0) == BaseClothes::color(0));
+
+    // The base-look choice paints the base look; a saved palette choice
+    // paints its exact palette RGB at every index, defaults included.
+    assert(BaseClothes::shirtColorFor(1, true)  == 0x2104);
+    assert(BaseClothes::shirtColorFor(1, false) == BaseClothes::color(1));  // saved BLUE stays BLUE
+    assert(BaseClothes::shirtColorFor(2, false) == BaseClothes::color(2));
+    assert(BaseClothes::shirtColorFor(2, true)  == BaseClothes::color(2));  // flag only lifts the default index
+    assert(BaseClothes::shortsColorFor(0, true)  == 0x1A7B);
+    assert(BaseClothes::shortsColorFor(0, false) == BaseClothes::color(0)); // saved INDIGO stays INDIGO
+    assert(BaseClothes::shortsColorFor(4, true)  == BaseClothes::color(4));
+    assert(BaseClothes::shoesColorFor(7, true)  == 0xFEE0);
+    assert(BaseClothes::shoesColorFor(7, false) == BaseClothes::color(7));  // saved WHITE stays WHITE
+    assert(BaseClothes::shoesColorFor(0, false) == BaseClothes::color(0));
+
+    // The settings label names what is actually painted, from the same
+    // single source as the render: base look on a default index reads
+    // DARK GREY / BLUE / YELLOW (the real paints), never the legacy
+    // palette names; a saved choice reads its palette name back.
+    assert(std::strcmp(BaseClothes::shirtNameFor(1, true),  "DARK GREY") == 0);
+    assert(std::strcmp(BaseClothes::shirtNameFor(1, false), "BLUE") == 0);
+    assert(std::strcmp(BaseClothes::shirtNameFor(2, true),  "MAGENTA") == 0);
+    assert(std::strcmp(BaseClothes::shortsNameFor(0, true),  "BLUE") == 0);
+    assert(std::strcmp(BaseClothes::shortsNameFor(0, false), "INDIGO") == 0);
+    assert(std::strcmp(BaseClothes::shoesNameFor(7, true),  "YELLOW") == 0);
+    assert(std::strcmp(BaseClothes::shoesNameFor(7, false), "WHITE") == 0);
+    // The Matrix wordmark belongs to the base tee only.
+    assert(BaseClothes::wearsLogo(1, true));
+    assert(!BaseClothes::wearsLogo(1, false));
+    assert(!BaseClothes::wearsLogo(2, true));
     // The palette itself is frozen (NVS + wire): the base-look colours
     // live beside it, never inside it.
     assert(BaseClothes::color(1) == 0x19D1);

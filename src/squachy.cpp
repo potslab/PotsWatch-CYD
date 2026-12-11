@@ -654,6 +654,14 @@ static uint8_t  s_shadeIdx         = 0;
 static uint8_t  s_shirtIdx         = BaseClothes::DEFAULT_SHIRT;
 static uint8_t  s_shortsIdx        = BaseClothes::DEFAULT_SHORTS;
 static uint8_t  s_shoeIdx          = BaseClothes::DEFAULT_SHOES;
+// The base-look CHOICE (base_clothes.h): true only on a board whose NVS
+// carries no explicit favourite for that garment. Loaded in
+// ensurePrefsLoaded() from the *Base keys via isKey -- a legacy board
+// with a saved index and no *Base key is an explicit choice, so its
+// colours stay verbatim; only a factory-fresh NVS starts in the base look.
+static bool     s_shirtBase        = true;
+static bool     s_shortsBase       = true;
+static bool     s_shoeBase         = true;
 static bool     s_glassesOn        = BaseClothes::DEFAULT_GLASSES;
 static bool     s_lashesOn         = BaseClothes::DEFAULT_LASHES;
 #if SQUACH_MESH
@@ -1600,6 +1608,15 @@ static void ensurePrefsLoaded() {
     s_shirtIdx        = s_petPrefs.getUChar("shirtIdx", BaseClothes::DEFAULT_SHIRT);
     s_shortsIdx       = s_petPrefs.getUChar("shortsIdx", BaseClothes::DEFAULT_SHORTS);
     s_shoeIdx         = s_petPrefs.getUChar("shoeIdx", BaseClothes::DEFAULT_SHOES);
+    // The base-look choice: the *Base key, when present, is the answer.
+    // Absent, a saved index key means an explicit favourite (base look
+    // off, colours verbatim); no keys at all is a fresh board (on).
+    s_shirtBase  = s_petPrefs.isKey("shirtBase")  ? s_petPrefs.getBool("shirtBase")
+                 : !s_petPrefs.isKey("shirtIdx");
+    s_shortsBase = s_petPrefs.isKey("shortsBase") ? s_petPrefs.getBool("shortsBase")
+                 : !s_petPrefs.isKey("shortsIdx");
+    s_shoeBase   = s_petPrefs.isKey("shoeBase")   ? s_petPrefs.getBool("shoeBase")
+                 : !s_petPrefs.isKey("shoeIdx");
     s_glassesOn       = s_petPrefs.getBool("glasses", BaseClothes::DEFAULT_GLASSES);
     s_lashesOn        = s_petPrefs.getBool("lashes", BaseClothes::DEFAULT_LASHES);
 #if SQUACH_MESH
@@ -2608,15 +2625,19 @@ const char* shadesColorName() {
     return ShadesCycle::name(ShadesCycle::State{ s_glassesOn, s_shadeIdx });
 }
 
-const char* shirtColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shirtIdx); }
-const char* shortsColorName() { ensurePrefsLoaded(); return BaseClothes::colorName(s_shortsIdx); }
-const char* shoesColorName()  { ensurePrefsLoaded(); return BaseClothes::colorName(s_shoeIdx); }
-uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::shirtColorFor(s_shirtIdx); }
-uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::shortsColorFor(s_shortsIdx); }
-uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::shoesColorFor(s_shoeIdx); }
-void cycleShirtColor()  { ensurePrefsLoaded(); s_shirtIdx  = (uint8_t)((s_shirtIdx  + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shirtIdx",  s_shirtIdx); }
-void cycleShortsColor() { ensurePrefsLoaded(); s_shortsIdx = (uint8_t)((s_shortsIdx + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shortsIdx", s_shortsIdx); }
-void cycleShoesColor()  { ensurePrefsLoaded(); s_shoeIdx   = (uint8_t)((s_shoeIdx   + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shoeIdx",   s_shoeIdx); }
+const char* shirtColorName()  { ensurePrefsLoaded(); return BaseClothes::shirtNameFor(s_shirtIdx, s_shirtBase); }
+const char* shortsColorName() { ensurePrefsLoaded(); return BaseClothes::shortsNameFor(s_shortsIdx, s_shortsBase); }
+const char* shoesColorName()  { ensurePrefsLoaded(); return BaseClothes::shoesNameFor(s_shoeIdx, s_shoeBase); }
+uint16_t shirtColor()  { ensurePrefsLoaded(); return BaseClothes::shirtColorFor(s_shirtIdx, s_shirtBase); }
+uint16_t shortsColor() { ensurePrefsLoaded(); return BaseClothes::shortsColorFor(s_shortsIdx, s_shortsBase); }
+uint16_t shoesColor()  { ensurePrefsLoaded(); return BaseClothes::shoesColorFor(s_shoeIdx, s_shoeBase); }
+// Cycling a garment makes the favourite explicit: the base-look choice
+// leaves with it, so landing back on a default index later paints the
+// palette colour the user is looking at, never the base paint again.
+// The *Base key records that once, and the index rides along as before.
+void cycleShirtColor()  { ensurePrefsLoaded(); s_shirtIdx  = (uint8_t)((s_shirtIdx  + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shirtIdx",  s_shirtIdx);  s_shirtBase  = false; s_petPrefs.putBool("shirtBase",  false); }
+void cycleShortsColor() { ensurePrefsLoaded(); s_shortsIdx = (uint8_t)((s_shortsIdx + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shortsIdx", s_shortsIdx); s_shortsBase = false; s_petPrefs.putBool("shortsBase", false); }
+void cycleShoesColor()  { ensurePrefsLoaded(); s_shoeIdx   = (uint8_t)((s_shoeIdx   + 1) % BaseClothes::COLOR_N); s_petPrefs.putUChar("shoeIdx",   s_shoeIdx);   s_shoeBase   = false; s_petPrefs.putBool("shoeBase",   false); }
 
 // Removable glasses: the shades are a separate layer over the base face
 // (big bare eyes underneath). Persisted; default OFF -- the bare look is
@@ -7207,15 +7228,17 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillRect(cx2 - S(th), hy + S(34), S(2 * th), S(1) + 1, teeDk);
         // The Matrix logo (user's base look, 2026-12-11): POTS spelled
         // diagonally across the chest in bright green block letters --
-        // ONLY while the shirt sits on its default index. Cycling the
-        // shirt to any palette colour drops the wordmark with it, so a
-        // player who picked his own tee colour keeps a clean tee.
+        // ONLY on the base tee itself (the base-look choice on the
+        // default index, ours -- a visitor's advert carries an index,
+        // and his BLUE 1 is a plain saved BLUE, never the wordmark).
+        // Cycling the shirt to any palette colour drops it, so a player
+        // who picked his own tee colour keeps a clean tee.
         // Hand-built 3x5 glyphs (one fillRect per set cell) instead of a
         // font call: the word is four letters, and a font would need a
         // size decision per screen before it read at all.
         {
             const uint8_t di = s_clothShirt >= 0 ? (uint8_t)s_clothShirt : s_shirtIdx;
-            if (di == BaseClothes::DEFAULT_SHIRT) {
+            if (s_clothShirt < 0 && BaseClothes::wearsLogo(di, s_shirtBase)) {
                 static const uint8_t GLYPH[4][5] = {
                     { 6, 5, 5, 6, 4 },   // P: bowl closes on row 3
                     { 7, 5, 5, 5, 7 },   // O: full frame, hollow middle
@@ -7842,20 +7865,36 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillTriangle(cx2 + S(4),  hh + S(3), cx2 + S(8), hh - S(4), cx2 + S(11),hh + S(3), furLight);
     }
 
-    // Ears — small and tucked close, on the narrower head's edge (13u
-    // half-width now, so the ear centres sit at ±13u rather than floating
-    // 2u clear of the old 15u globe).
-    t.fillCircle(cx2 - S(13), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 + S(13), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 - S(13), hh + S(13), S(1), SKIN_DARK);
-    t.fillCircle(cx2 + S(13), hh + S(13), S(1), SKIN_DARK);
-
-    // Blush. Not on SHAMBLER: nothing about him is rosy. (Anchored to the
-    // narrower face: ±7u now, inside the 22u mid layer.)
-    if (outfitNow != OutfitId::SHAMBLER) {
-        t.fillCircle(cx2 - S(7), hh + S(15), S(2), VAPOR_PINK);
-        t.fillCircle(cx2 + S(7), hh + S(15), S(2), VAPOR_PINK);
+    // Ears — small rounded squares hugging the narrow face, from the
+    // PotsWatch 42712a0 face palette: outer in his own yellow, inner a
+    // few steps toward SKIN_DARK (blend 90), never the solid dark disc
+    // that read as an orange ring.
+    {
+        const int ew = S(4), eh = S(4);
+        for (int8_t sg = -1; sg <= 1; sg += 2) {
+            const int ex = cx2 + sg * S(11);
+            const int ey = hh + S(13);
+            t.fillRoundRect(ex - ew / 2, ey - eh / 2, ew, eh, S(1), furMain);
+            t.fillRoundRect(ex - ew / 2 + 1, ey - eh / 2 + 1, ew - 2, eh - 2, S(1),
+                            blend(furMain, SKIN_DARK, 90));
+        }
     }
+
+    // Cheeks — a deeper shade of the SAME yellow (blend 60 toward
+    // SKIN_DARK, PotsWatch 42712a0), so they read as his own skin in
+    // shadow, never as pink inserts. Not on SHAMBLER: nothing rosy.
+    if (outfitNow != OutfitId::SHAMBLER) {
+        const uint16_t cheek = blend(furMain, SKIN_DARK, 60);
+        const int cw = S(4), ch2 = S(4);
+        t.fillRoundRect(cx2 - S(8) - cw / 2, hh + S(15), cw, ch2, S(1), cheek);
+        t.fillRoundRect(cx2 + S(8) - cw / 2, hh + S(15), cw, ch2, S(1), cheek);
+    }
+
+    // Nose — a small rounded rectangle with its own keyline, in his own
+    // yellow (PotsWatch 42712a0), so it reads against the muzzle instead
+    // of melting into it.
+    t.fillRoundRect(cx2 - S(2) - 1, hh + S(13), S(4) + 2, S(3) + 2, S(1), BLACK);
+    t.fillRoundRect(cx2 - S(2), hh + S(14), S(4), S(3), S(1), furMain);
 
     // Where the shades are, for the scouter's tap. Our own Squachy only.
     // (The tap box follows the narrower frames drawn below: 22u wide.)
@@ -7896,9 +7935,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
     } else if (act == VisitPose::SAD) {
         // No shades for this one: eyes you can see, brows up in the middle, a
-        // frown, and a tear on its way down.
-        wideLine(t, cx2 - S(10), hh + S(6), cx2 - S(3), hh + S(4), S(1) + 1, furLight);
-        wideLine(t, cx2 + S(10), hh + S(6), cx2 + S(3), hh + S(4), S(1) + 1, furLight);
+        // frown, and a tear on its way down. Black brows (PotsWatch
+        // 42712a0): a lid in furLight vanishes on the flat yellow skin.
+        wideLine(t, cx2 - S(10), hh + S(6), cx2 - S(3), hh + S(4), S(1) + 1, BLACK);
+        wideLine(t, cx2 + S(10), hh + S(6), cx2 + S(3), hh + S(4), S(1) + 1, BLACK);
         t.fillCircle(cx2 - S(6), hh + S(9), S(1) + 1, BLACK);
         t.fillCircle(cx2 + S(6), hh + S(9), S(1) + 1, BLACK);
         if (!noMouth) {
@@ -7909,9 +7949,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillCircle(cx2 - S(7), hh + S(11) + (int)(tk * S(9)), S(1) + 1, CYAN);
     } else if (m == Mood::STRETCH) {
         // Eyes still shut and one enormous yawn -- he is not awake yet,
-        // he is waking up, and those are different poses.
-        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), furLight);
-        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), furLight);
+        // he is waking up, and those are different poses. Black lids
+        // (PotsWatch 42712a0) for the same reason as the SAD brows.
+        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), BLACK);
+        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), BLACK);
         const uint32_t se2 = (now > s_stretchStart) ? (now - s_stretchStart) : 0;
         // Peaks at 0.85, not 1.25: the face patch is only S(11) tall, and
         // a yawn drawn any bigger than this covers the closed eyes that
@@ -7925,8 +7966,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     } else if (m == Mood::SLEEPY) {
         // Closed, content eyes — soft downward arcs instead of shades —
         // plus a little "o" mouth and a drifting Z to sell the nap.
-        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), furLight);
-        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), furLight);
+        // Black arcs (PotsWatch 42712a0), same reason as STRETCH.
+        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), BLACK);
+        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), BLACK);
         if (!noMouth) t.fillCircle(cx2, hh + S(18), S(2), BLACK);
 
         float zPhase = (float)(now % 1600) / 1600.0f;

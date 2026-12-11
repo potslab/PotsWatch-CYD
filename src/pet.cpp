@@ -1185,11 +1185,13 @@ void reset() {
 
 // Lab hook (see pet.h): the visit starts on the next tick instead of
 // after the 8 s idle beat. The AWAY case arms s_nextAt (now+8s) only
-// while it is still 0, and then waits for now >= s_nextAt. Parking it
-// at 1 therefore makes the very next tick -- whose now is >= 1 ms in
-// the sim's warm-up and on any board past boot -- start the visit.
-// (At now==0 exactly, 1 is 1 ms in the future; the tick after fires.)
-void startVisitNow() { s_nextAt = 1; }
+// while it is still 0, so parking it at 1 works only when the next
+// tick's now is already past 1 ms -- true on a board past boot, but the
+// emulator's warm-up ticks from its pinned T0: with T0 < 1 the first
+// tick re-armed it to now+8s and the visit never started on screen.
+// Stamp "already due" from the current clock instead, so the next tick
+// fires at any T0. Nothing on a board calls this.
+void startVisitNow() { s_nextAt = millis() ? millis() : 1; }
 
 // A small bubble of his own rather than Squachy's. His is drawn at text
 // size 1 with a hard edge and no tail curve -- it should read as an
