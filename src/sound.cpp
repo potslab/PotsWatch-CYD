@@ -34,6 +34,7 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
+#include "sound_synth.h"   // the shared cue synth (Player)
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
@@ -84,6 +85,14 @@ static const int PIN_AMP = -1;
 // ref: BCLK 23, LRCK 10, DOUT 25. (Mic/DIN 24 is unused: TX/DAC only.)
 static const int PIN_MCK = -1, PIN_BCK = 23, PIN_WS = 10, PIN_DOUT = 25;
 static const int PIN_AMP = -1;
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+// The 1.54" boards: a bare I2S amp wired straight to the SoC (simplex
+// speaker DOUT 7 / BCLK 15 / LRCK 16), no ES8311 and no amp-enable pin --
+// the amp sleeps when the clocks stop (docs/XIAOZHI-ZHENGCHEN-154.md).
+// TX only: the microphone path is never opened for sound.
+static const int PIN_MCK = -1, PIN_BCK = 15, PIN_WS = 16, PIN_DOUT = 7;
+static const int PIN_AMP = -1;
+#define SOUND_NO_CODEC 1
 #else
 static const int PIN_MCK = 4,  PIN_BCK = 5,  PIN_WS = 7,  PIN_DOUT = 8;
 static const int PIN_AMP = 1;
@@ -476,157 +485,45 @@ static void* bigAlloc(size_t bytes) {
     return p ? p : malloc(bytes);
 }
 
-#if defined(CARDPUTER_ADV)
-// Tones only, made as they play: no whole-sound buffer (no PSRAM here). Each
-// part is a pitch glide on its own: a TONE as written, a VOICE as a triangle
-// through the same pitches, a BELL as a ringing sine at its pitch. Noise and
-// air are left out, and so is the echo. Parts that overlap are added.
+// One playback path for every speaker board: the shared synth renders a
+// chunk at a time (no PSRAM-sized buffer, so the Cardputer ADV plays the
+// same cues as the ES8311 boards), through the same soft limiter the
+// tests measure. The echo line is taken once and kept: freed per cue it
+// once rebooted a board on a double free in multi_heap.
+static float* s_echoLine = nullptr;
+static int    s_echoCap  = 0;
+
 static void playNow(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
-    const uint8_t parts = snd.n < 8 ? snd.n : 8;
-    int at[8], len[8], t = 0, last = 0;
-    float ph[8] = {};
-    for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        const int ms = ((st.flags & WITH) ? last : t) + st.off;
-        last = ms;
-        if (ms + st.ms + st.gap > t) t = ms + st.ms + st.gap;
-        at[i] = ms * (int)RATE / 1000;
-        len[i] = (st.kind == NOISE || st.kind == AIR) ? 0 : st.ms * (int)RATE / 1000;
-    }
-    const int total = (t + 30) * (int)RATE / 1000;
     const float pct = (float)Settings::soundVolume() / 100.0f;
-    const float vol = pct * pct * 32000.0f, g = snd.gain > 0 ? snd.gain : 1.0f;
-    int16_t buf[CHUNK * 2];
-
-    i2s_start(PORT);
-    silence(buf, 24);
-    amp(true);
-    silence(buf, 16);
-    for (int s = 0; s < total; ) {
-        const int n = (total - s) < CHUNK ? (total - s) : CHUNK;
-        for (int k = 0; k < n; k++, s++) {
-            float v = 0;
-            for (uint8_t i = 0; i < parts; i++) {
-                const int j = s - at[i], N = len[i];
-                if (j < 0 || j >= N) continue;
-                const Part& st = snd.p[i];
-                const float tt = (float)j / RATE, lv = st.lv / 100.0f;
-                float f, e, x;
-                if (st.kind == BELL) {
-                    f = st.p[0];
-                    e = envRing(st, j, N, st.k[2] / 1000.0f);
-                    x = sinf(ph[i] * TAU_F) * 0.55f;
-                } else {
-                    f = along(st.p, (float)j / N);
-                    if (st.kind == VOICE) {
-                        if (st.k[3] > 0) f *= 1 + st.k[3] * sinf(TAU_F * 6 * tt);
-                        x = (ph[i] < 0.5f ? (ph[i] * 4.0f - 1.0f) : (3.0f - ph[i] * 4.0f)) * 0.8f;
-                    } else {
-                        if (st.k[0] > 0) f *= 1 + st.k[0] * sinf(TAU_F * st.k[1] * tt) * (st.k[2] > 0 ? expf(-tt * 1000 / st.k[2]) : 1);
-                        switch (st.wave) {
-                            case SQ:  x = ph[i] < 0.5f ? 0.35f : -0.35f; break;
-                            case TRI: x = (ph[i] < 0.5f ? (ph[i] * 4.0f - 1.0f) : (3.0f - ph[i] * 4.0f)) * 0.7f; break;
-                            case SIN: x = sinf(ph[i] * TAU_F) * 0.7f; break;
-                            default:  x = (ph[i] * 2.0f - 1.0f) * 0.4f; break;
-                        }
-                    }
-                    e = envLin(st, j, N);
-                }
-                v += x * e * lv;
-                ph[i] += f / RATE;
-                if (ph[i] >= 1.0f) ph[i] -= 1.0f;
-            }
-            v *= g;
-            const float a = fabsf(v);
-            const float o = a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v);
-            const int16_t q = (int16_t)(o * vol);
-            buf[k * 2] = q; buf[k * 2 + 1] = q;
-        }
-        writeFrames(buf, n);
+    if (!s_echoLine) {
+        const int cap = SoundSynth::MAX_ECHO_MS * (int)RATE / 1000;
+        float* p = (float*)heap_caps_malloc((size_t)cap * sizeof(float),
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!p) p = (float*)malloc((size_t)cap * sizeof(float));
+        if (p) { memset(p, 0, (size_t)cap * sizeof(float)); s_echoLine = p; s_echoCap = cap; }
     }
-    silence(buf, 16);
-    amp(false);
-    silence(buf, 24);
-    i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
-}
-#else
-static void playNow(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
-    // Lay the parts out in time, the way the Lab did.
-    const uint8_t parts = snd.n < 8 ? snd.n : 8;
-    int start[8], t = 0, last = 0;
-    for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        start[i] = ((st.flags & WITH) ? last : t) + st.off;
-        last = start[i];
-        if (start[i] + st.ms + st.gap > t) t = start[i] + st.ms + st.gap;
-    }
-    const int total = (t + snd.echoMs * 6 + 30) * (int)RATE / 1000;
-    float* mix = (float*)bigAlloc((size_t)total * sizeof(float));
-    if (!mix) { Serial.println("[sound] no memory for the sound"); return; }
-    memset(mix, 0, (size_t)total * sizeof(float));
-
-    uint32_t lcg = 0x5EED1234u;
-    float lp = 0;
-    for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        const int at = start[i] * (int)RATE / 1000, N = st.ms * (int)RATE / 1000;
-        if (at < 0 || at + N > total) continue;
-        switch (st.kind) {
-            case VOICE: renderVoice(st, mix + at, N); break;
-            case BELL:  renderBell(st, mix + at, N);  break;
-            case AIR:   renderAir(st, mix + at, N);   break;
-            default:    renderTone(st, mix + at, N, lcg, lp); break;
-        }
-    }
-    if (snd.echoMs) {
-        const int D = snd.echoMs * (int)RATE / 1000;
-        float* line = (float*)bigAlloc((size_t)D * sizeof(float));
-        if (line) {
-            memset(line, 0, (size_t)D * sizeof(float));
-            for (int n = 0, i = 0; n < total; n++) {
-                const float z = line[i];
-                line[i] = mix[n] + z * snd.fb;
-                mix[n] += z * snd.mix;
-                if (++i == D) i = 0;
-            }
-            free(line);
-        }
-    }
-
-    // The percent squared: the ear hears loudness on a curve, and squaring
-    // the slider gives the bottom half of it real steps instead of a jump.
-    const float pct = (float)Settings::soundVolume() / 100.0f;
-    const float vol = pct * pct * 32000.0f, g = snd.gain > 0 ? snd.gain : 1.0f;
-    int16_t buf[CHUNK * 2];
+    static SoundSynth::Player player;   // ~2.4 KB: .bss, not the task stack
+    static int16_t buf[SoundSynth::CHUNK * 2];
+    if (!player.begin(id, RATE, pct * pct, s_echoLine, s_echoCap)) return;  // no line: dry cue
 
     i2s_start(PORT);
     silence(buf, 24);         // clocks and zeros before the amp wakes: no pop
     amp(true);
     silence(buf, 16);
-    for (int at = 0; at < total; ) {
-        const int n = (total - at) < CHUNK ? (total - at) : CHUNK;
-        for (int i = 0; i < n; i++, at++) {
-            // A soft limiter: untouched under 0.7, then rounding off toward 1.
-            const float v = mix[at] * g, a = fabsf(v);
-            const float o = a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v);
-            const int16_t s = (int16_t)(o * vol);
-            buf[i * 2] = s; buf[i * 2 + 1] = s;
+    for (int n; const float* chunk = player.next(&n); ) {
+        for (int i = 0; i < n; i++) {   // the same sample in both slots
+            const float v = chunk[i] < -1.0f ? -1.0f : chunk[i] > 1.0f ? 1.0f : chunk[i];
+            const int16_t q = (int16_t)(v * 32000.0f);
+            buf[i * 2] = q; buf[i * 2 + 1] = q;
         }
         writeFrames(buf, n);
     }
-    free(mix);
-
     silence(buf, 16);
     amp(false);
     silence(buf, 24);         // let the DMA drain before the clocks stop
     i2s_zero_dma_buffer(PORT);
     i2s_stop(PORT);
 }
-
-#endif
 
 static void soundTask(void*) {
     uint8_t id;
@@ -699,7 +596,7 @@ void play(Id id, bool sample) {
     if (!sample) {
         const uint8_t mode = Settings::soundMode();          // 0 OFF, 1 ALERTS, 2 ALL
         const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY
-                        || id == Id::HEADS_UP;
+                        || id == Id::HEADS_UP || id >= Id::DET_UNKNOWN;   // every DET_* phrase
         if (mode == 0 || (!alert && mode < 2)) return;
         if (s_hush) return;
         if (Clock::night() && id != Id::WATCH_HIT) return;

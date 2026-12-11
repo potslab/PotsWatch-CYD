@@ -17,12 +17,25 @@
 // alert gate in main.cpp (alertMayInterrupt): a device the log never held.
 #pragma once
 #include <stdint.h>
+#include "state.h"   // DetectionType, for cueForDetection() below
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35)) && !defined(SQUACHSIM)
+// XIAOZHI_CUBE / XIAOZHI_ZHENGCHEN: the 1.54" boards with a bare I2S amp
+// (simplex speaker DOUT 7 / BCLK 15 / LRCK 16, no ES8311 — see sound.cpp).
+// Named per board, never by SoC: an ESP32-S3 alone proves nothing about a
+// speaker being wired up.
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)) && !defined(SQUACHSIM)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0
+#endif
+
+// The synth (src/sound_synth.cpp) only exists where a speaker does; the
+// host cue test forces a speaker board flag to switch it on there too.
+#if SQW_SPEAKER
+#define SQW_AUDIO 1
+#else
+#define SQW_AUDIO 0
 #endif
 
 // The Freenove boards' power switch, which grew up around their speaker:
@@ -58,8 +71,61 @@ namespace Sound {
         WD_FIX,           // WARDRIVE SOUND: two rising beeps, the GPS has a fix
         WD_LOST,          // WARDRIVE SOUND: a falling slide, the fix is gone
         WD_TICK,          // WARDRIVE SOUND: a soft tick, new rows written
+        // ---- one phrase per DetectionType (state.h), see cueForDetection()
+        // and docs/SOUND-CUES.md. DET_UNKNOWN is the neutral fallback for
+        // UNKNOWN and for any value past the end of the enum.
+        DET_UNKNOWN,      // ALERTS: neutral two-beep fallback
+        DET_FLOCK,        // ALERTS: shutter, rising chirp, low square
+        DET_AXON,         // ALERTS: shutter, two low thuds, falling chirp
+        DET_META,         // ALERTS: glasses — short muted jazz chord
+        DET_SKIMMER,      // ALERTS: card-drag air sweep, saw growl
+        DET_RAVEN,        // ALERTS: low thump, sensor ping up
+        DET_AIRTAG,       // ALERTS: Apple tag — soft marimba bells
+        DET_DRONE,        // ALERTS: rotor flutter winding up
+        DET_ALPR,         // ALERTS: shutter, fast sweep, got-one blip
+        DET_CAMERA,       // ALERTS: muted double shutter, soft ping
+        DET_SAMSUNG_TAG,  // ALERTS: two pings and a higher third
+        DET_GOOGLE_TAG,   // ALERTS: four quick climbing pings
+        DET_TILE,         // ALERTS: two pings, the third drops
+        DET_RING,         // ALERTS: doorbell ding-dong
+        DET_DEAUTH,       // ALERTS: three harsh saw growls, falling
+        DET_EVILTWIN,     // ALERTS: same tone, then out-of-tune sag
+        DET_IBEACON,      // ALERTS: two patient soft tones
+        DET_HACKER,       // ALERTS: dolphin glissando, up then down
+        DET_LORAWAN,      // ALERTS: slow low chirp, one bell
+        DET_MINE,         // ALERTS: caller's own pattern — bright rise
+        DET_LISTENER,     // ALERTS: air sweep up-down, soft sine
         COUNT
     };
+
+    // The detection phrase for a type: one unique cue per real
+    // DetectionType, DET_UNKNOWN for UNKNOWN / out-of-range values.
+    // Pure mapping (no hardware), so the host test can pin it down.
+    inline Id cueForDetection(DetectionType t) {
+        switch (t) {
+            case DetectionType::FLOCK:       return Id::DET_FLOCK;
+            case DetectionType::AXON:        return Id::DET_AXON;
+            case DetectionType::META:        return Id::DET_META;
+            case DetectionType::SKIMMER:     return Id::DET_SKIMMER;
+            case DetectionType::RAVEN:       return Id::DET_RAVEN;
+            case DetectionType::AIRTAG:      return Id::DET_AIRTAG;
+            case DetectionType::DRONE:       return Id::DET_DRONE;
+            case DetectionType::ALPR:        return Id::DET_ALPR;
+            case DetectionType::CAMERA:      return Id::DET_CAMERA;
+            case DetectionType::SAMSUNG_TAG: return Id::DET_SAMSUNG_TAG;
+            case DetectionType::GOOGLE_TAG:  return Id::DET_GOOGLE_TAG;
+            case DetectionType::TILE:        return Id::DET_TILE;
+            case DetectionType::RING:        return Id::DET_RING;
+            case DetectionType::DEAUTH:      return Id::DET_DEAUTH;
+            case DetectionType::EVILTWIN:    return Id::DET_EVILTWIN;
+            case DetectionType::IBEACON:     return Id::DET_IBEACON;
+            case DetectionType::HACKER:      return Id::DET_HACKER;
+            case DetectionType::LORAWAN:     return Id::DET_LORAWAN;
+            case DetectionType::MINE:        return Id::DET_MINE;
+            case DetectionType::LISTENER:    return Id::DET_LISTENER;
+            default:                         return Id::DET_UNKNOWN;
+        }
+    }
 
 #if SQW_SPEAKER
     // Once in setup(), after the touch controller has started the I2C bus.

@@ -3890,7 +3890,7 @@ static bool alertMayInterrupt(const Detection& d) {
     // The speaker's version of the same chirp, under the same four rules.
     // The SOUND row, night and the dimmed screen are checked in play().
     if (&d == engine.latest() && engine.latestIsNew())
-        Sound::play(Sound::Id::NEW_DEVICE);
+        Sound::play(Sound::cueForDetection(d.type));   // one phrase per type
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
@@ -7460,6 +7460,7 @@ void setup() {
                   "Zhengchen",
 #endif
                   CUBE_KEY_BOOT, CUBE_KEY_UP, CUBE_KEY_DN);
+    Sound::begin();   // simplex I2S amp (DOUT7/BCLK15/LRCK16), no codec to find
 #else
     Serial.println("StickS3 -- no touch panel; buttons on GPIO11 and GPIO12.");
 #endif

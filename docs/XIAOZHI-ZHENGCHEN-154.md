@@ -72,8 +72,14 @@ pocket/charge behaviour.
 - **No touch.** Navigation is the key cursor over the same rectangles
   the CYD touch path uses (`uiXStops`/`uiXTap` pairs). Screens without
   stops fall back to BACK + a coarse 3x4 grid.
-- **No voice, no microphone path, no speaker.** Sound-less build by
-  design; PotsCharm's voice stack stays in PotsCharm.
+- **Speaker (since the sound task): simplex I2S amp.** Both boards drive a
+  bare I2S amplifier straight from the SoC — speaker DOUT 7 / BCLK 15 /
+  LRCK 16, no ES8311 codec, no amp-enable pin (the amp sleeps when the
+  clocks stop). `Sound::begin()` brings up TX only: the microphone path is
+  never opened and no recording is initiated. Detection sounds are ON by
+  default on these boards for a clean install (see `docs/SOUND-CUES.md`).
+- **No voice, no microphone path.** PotsCharm's voice stack stays in
+  PotsCharm; nothing here records.
 - **No battery gauge.** No `BATT_*` defines; nothing in this tree reads
   one on these boards.
 - **Human Sensing: single page.** `SENSE_RICH` (SENSING/SCOPE/SNEAK/

@@ -236,8 +236,16 @@ static uint8_t  s_radioDutyIx  = RADIO_DUTY_DEFAULT;
 // Opt in. The one setting here that can make a sound, so it starts off and
 // stays off until somebody finds the row. Only the CrowPanel 7 shows it.
 static bool     s_buzzer       = false;
-// The speaker (sound.h): off until somebody finds the row, MED when they do.
-static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
+// The speaker (sound.h): off until somebody finds the row, MED when they do
+// -- except the two 1.54" I2S-amp boards, which ship with detection sounds
+// ALERTS-on for a clean install. Only the DEFAULT changes: a saved choice
+// (including an explicit OFF) is read back as-is below.
+#if defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+static constexpr uint8_t DEFAULT_SOUND_MODE = 1;   // ALERTS
+#else
+static constexpr uint8_t DEFAULT_SOUND_MODE = 0;   // OFF
+#endif
+static uint8_t  s_soundMode    = DEFAULT_SOUND_MODE;    // 0 OFF, 1 ALERTS, 2 ALL
 #if defined(WIO_TRACKER_L2_PRO)
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
 #else
@@ -778,7 +786,7 @@ void load() {
     // The T-Watch's BUZZ (haptics on an alert) already owns "buzz", and with
     // the opposite default, so the CrowPanel's buzzer keeps its own key.
     s_buzzer       = s_prefs.getBool("buzzer", false);
-    s_soundMode    = s_prefs.getUChar("sndMode", 0);
+    s_soundMode    = s_prefs.getUChar("sndMode", DEFAULT_SOUND_MODE);
     if (s_soundMode > 2) s_soundMode = 0;
     s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
     if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;
