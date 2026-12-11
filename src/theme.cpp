@@ -863,6 +863,31 @@ void drawWin95Button(TFT_eSPI& t, int x, int y, int w, int h,
 
     if (!label || !*label) return;
 
+    // RU label: the GLCD/FreeFont faces have no Cyrillic, so the label
+    // takes the 9px RU face, centred on the face like the path below.
+    // Buttons shorter than the face (h < 12) keep the old path; every
+    // Win95 button in the UI is >= 18px tall.
+    if (isRu(label) && h >= 14) {
+        const uint8_t callerF = t.textfont;
+        t.setTextFont(1);
+        t.setTextSize(1);
+        t.setTextWrap(false);
+        t.setTextColor(BLACK, W95_FACE);
+        const int tw = textWidthRU(label) + (bold ? 1 : 0);
+        const int ox = sunken ? 1 : 0;
+        const int lx = x + 2 + (w - 4 - tw) / 2 + ox;
+        const int ly = y + 2 + (h - 4 - 8) / 2 + ox;
+        t.setCursor(lx, ly);
+        printRU(t, label);
+        if (bold) {
+            t.setTextColor(BLACK);
+            t.setCursor(lx + 1, ly);
+            printRU(t, label);
+        }
+        t.setTextFont(callerF);
+        return;
+    }
+
     // Black on silver, no exceptions: a coloured label on a system button is
     // the tell that it is a costume. Centred on the FACE rather than on the
     // whole rect, so the bevel does not pull the text off-centre, then the
@@ -947,19 +972,21 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
     if (mode == ButtonBarMode::SCAN_PICKER) {
-        drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ BLE ]",  highlighted == ButtonId::SCAN);
-        drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ WIFI ]", highlighted == ButtonId::LOG);
-        drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ BACK ]", highlighted == ButtonId::CLR);
+        drawButton(t, g.x[0], g.y, g.w[0], g.h, Theme::tr("[ BLE ]", "[ BLE ]"),  highlighted == ButtonId::SCAN);
+        drawButton(t, g.x[1], g.y, g.w[1], g.h, Theme::tr("[ WIFI ]", "[ WIFI ]"), highlighted == ButtonId::LOG);
+        drawButton(t, g.x[2], g.y, g.w[2], g.h, Theme::tr("[ BACK ]", "[ НАЗАД ]"), highlighted == ButtonId::CLR);
         return;
     }
-    drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
-    drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
+    drawButton(t, g.x[0], g.y, g.w[0], g.h, Theme::tr("[ SCAN ]", "[ ПОИСК ]"), highlighted == ButtonId::SCAN);
+    drawButton(t, g.x[1], g.y, g.w[1], g.h, Theme::tr("[ LOG ]", "[ ЖУРНАЛ ]"),  highlighted == ButtonId::LOG);
 #if defined(STICKS3)
     // On the StickS3 that slot opens FOB MODE, the keychain screen.
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ FOB ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h, Theme::tr(mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ FOB ]",
+                                                      mode == ButtonBarMode::LOG ? "[ ЧИС ]" : "[ FOB ]"),
 #else
     // MODE: the main screen, the desk and TERMINAL MODE in turn (main.cpp).
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ MODE ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h, Theme::tr(mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ MODE ]",
+                                                      mode == ButtonBarMode::LOG ? "[ ЧИС ]" : "[ РЕЖИМ ]"),
 #endif
                highlighted == ButtonId::CLR);
 }
